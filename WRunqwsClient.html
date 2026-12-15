@@ -402,7 +402,7 @@
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line436">line 436</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line451">line 451</a>
     </li></ul></dd>
     
 
@@ -492,7 +492,7 @@
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line375">line 375</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line390">line 390</a>
     </li></ul></dd>
     
 
@@ -627,7 +627,7 @@
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line394">line 394</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line409">line 409</a>
     </li></ul></dd>
     
 
@@ -762,7 +762,7 @@
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line413">line 413</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line428">line 428</a>
     </li></ul></dd>
     
 
@@ -891,13 +891,14 @@
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>由訂閱主題刪除佇列</p></li></ul></dd>
+    <dd class="tag-description"><ul class="dummy"><li><p>由訂閱主題刪除佇列</p>
+<p>topic須為非空字串，無效時resolve為{ err: 'invalid topic: must be a non-empty string' }，不刪除。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line356">line 356</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line371">line 371</a>
     </li></ul></dd>
     
 
@@ -986,7 +987,7 @@
 
             
 
-            <td class="description last"><p>輸入訂閱主題字串</p></td>
+            <td class="description last"><p>輸入訂閱主題字串，須為非空字串</p></td>
         </tr>
 
     
@@ -1032,7 +1033,7 @@
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line299">line 299</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line312">line 312</a>
     </li></ul></dd>
     
 
@@ -1167,7 +1168,7 @@
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line318">line 318</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line331">line 331</a>
     </li></ul></dd>
     
 
@@ -1302,7 +1303,7 @@
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line337">line 337</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line350">line 350</a>
     </li></ul></dd>
     
 
@@ -1437,7 +1438,7 @@
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line280">line 280</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line293">line 293</a>
     </li></ul></dd>
     
 
@@ -1566,13 +1567,15 @@
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>佇列變更事件</p></li></ul></dd>
+    <dd class="tag-description"><ul class="dummy"><li><p>佇列變更事件</p>
+<p>伺服器寫入成功後，對訂閱該主題之每條連線派送該佇列資料(見queueChange事件)；派送失敗不影響寫入結果。
+topic須為非空字串，無效時resolve為{ err: 'invalid topic: must be a non-empty string' }，不寫入。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line219">line 219</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line225">line 225</a>
     </li></ul></dd>
     
 
@@ -1661,7 +1664,7 @@
 
             
 
-            <td class="description last"><p>輸入主題字串</p></td>
+            <td class="description last"><p>輸入主題字串，須為非空字串</p></td>
         </tr>
 
     
@@ -1773,13 +1776,15 @@
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>佇列發佈事件</p></li></ul></dd>
+    <dd class="tag-description"><ul class="dummy"><li><p>佇列發佈事件</p>
+<p>伺服器寫入成功後，對訂閱該主題之每條連線派送該佇列資料(見queueChange事件)；派送失敗不影響寫入結果。
+topic須為非空字串，無效時resolve為{ err: 'invalid topic: must be a non-empty string' }，不寫入。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line195">line 195</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line198">line 198</a>
     </li></ul></dd>
     
 
@@ -1884,7 +1889,7 @@
                 </td>
             
 
-            <td class="description last"><p>輸入主題字串</p></td>
+            <td class="description last"><p>輸入主題字串，須為非空字串</p></td>
         </tr>
 
     
@@ -2230,13 +2235,16 @@
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>訂閱事件</p></li></ul></dd>
+    <dd class="tag-description"><ul class="dummy"><li><p>訂閱事件</p>
+<p>訂閱以「連線×主題」為單位登記於伺服器：同一連線重複訂閱同一主題為冪等(只收到一次)，連線關閉即移除該連線之全部訂閱，
+重連後為新連線，須重新訂閱(如於open事件內呼叫)。任何非空字串(含'error'、'execute'等)皆只是一般主題，不影響伺服器之事件。
+topic須為非空字串，無效時resolve為{ err: 'invalid topic: must be a non-empty string' }，不登記；成功resolve為'success'。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line242">line 242</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line252">line 252</a>
     </li></ul></dd>
     
 
@@ -2325,7 +2333,7 @@
 
             
 
-            <td class="description last"><p>輸入欲訂閱主題字串</p></td>
+            <td class="description last"><p>輸入欲訂閱主題字串，須為非空字串</p></td>
         </tr>
 
     
@@ -2365,13 +2373,15 @@
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>取消訂閱事件</p></li></ul></dd>
+    <dd class="tag-description"><ul class="dummy"><li><p>取消訂閱事件</p>
+<p>只移除本連線對該主題之訂閱，不影響其他連線之訂閱；本連線未訂閱該主題者為成功之空操作。
+topic須為非空字串，無效時resolve為{ err: 'invalid topic: must be a non-empty string' }；成功resolve為'success'。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line261">line 261</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line274">line 274</a>
     </li></ul></dd>
     
 
@@ -2460,7 +2470,7 @@
 
             
 
-            <td class="description last"><p>輸入欲取消主題字串</p></td>
+            <td class="description last"><p>輸入欲取消主題字串，須為非空字串</p></td>
         </tr>
 
     
@@ -2505,7 +2515,7 @@
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Tue Dec 15 2026 08:49:01 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Tue Dec 15 2026 12:34:04 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>
