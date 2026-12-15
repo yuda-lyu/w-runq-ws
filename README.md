@@ -607,5 +607,23 @@ await pd.delQueueByTopic(topic)
 process.exit(0)
 ```
 
+## 主題訂閱與派送
+- **登記單位**:伺服端以套件自有之登記表記錄訂閱,單位為「連線 × 主題」,不借用伺服端(`w-converws`)之事件命名空間;主題可為任意非空字串(含 `error`、`execute`、`__proto__`、`constructor` 等),皆只是一般主題,不會觸發或移除伺服端之事件監聽.
+- **主題條件**:`subTopic`、`unsubTopic`、`pushQueue`、`modifyQueue`、`delQueueByTopic` 之 `topic` 須為非空字串,否則回傳 `{ err: 'invalid topic: must be a non-empty string' }`,不寫入、不登記,訊息不回顯傳入之值.
+- **`subTopic`**:同一連線對同一主題重複訂閱為冪等(只登記一次,派送時只收到一份).
+- **`unsubTopic`**:只移除該連線自己之登記,不影響同主題之其他連線;取消未訂閱之主題視為成功(`'success'`).
+- **連線關閉**:該連線之全部登記於關閉後移除(依 `w-converws` 之 `clientChange` 事件,約 1 毫秒內;此期間內對已關閉連線之送出會被底層略過);重新連線後須再次 `subTopic`(用戶端不會自動重訂,請於 `open` 事件內訂閱).
+- **派送時機**:`pushQueue`、`modifyQueue` 寫入資料庫成功後,才對訂閱該主題之每個連線派送 `deliver`(內容 `{ topic, id, input, output, state }`);收件者於派送開始時決定;寫入失敗則不派送,回傳 `{ err }`.
+- **失敗隔離**:單一連線派送失敗(傳送時拋錯)不影響其他連線,也不改變回傳值(已寫入即回 `'success'`);失敗以伺服端之 `error` 事件回報 `{ msg: 'can not deliver queue', err }`,其中 `err` 只含錯誤之安全摘要(如 `errType`),不含任務內容.
+
+- **限制**:登記以各連線之 `sendData` 函式之同一性辨識連線(取自 `w-converws` 交給執行監聽者之參數與 `clientChange` 之連線陣列),不支援於伺服端程式內改寫連線物件之 `sendData` 或原地改動 `clientChange` 所帶之連線陣列;每條連線可訂閱之主題數無上限(隨連線關閉釋放).
+
+## Breaking changes
+- `topic` 不是非空字串時,上列五個方法由原先之「不檢查、照常處理」改為回傳 `{ err: 'invalid topic: must be a non-empty string' }`(空字串、數字、物件、`null`、`undefined` 等皆然;不寫入、不登記).
+- 主題名稱與伺服端事件同名(如 `error`、`execute`)時,原先會與伺服端自身之監聽共用事件而互相影響(取消訂閱會移除伺服端之監聽、推送之任務內容會轉送至 `error` 監聽);現已改為一般主題,不再影響伺服端事件.
+- 取消訂閱:原先各連線共用同一個派送函式之指標,取消訂閱時可能移除他連線之登記、保留自己之登記;現只移除自己之登記.
+- 連線關閉:原先該連線之登記殘留於伺服端(反覆連線、訂閱、關閉會逐次累積);現隨連線關閉移除.
+- 派送由寫入之 `.then/.catch` 內移至寫入成功之後:單一連線傳送失敗不再使整次 `pushQueue`／`modifyQueue` 回傳 `{ err }`(資料已寫入),改以 `error` 事件回報.
+
 ## Documentation
 To view documentation or get support, visit [docs](https://yuda-lyu.github.io/w-runqws/WRunqwsServer.html).

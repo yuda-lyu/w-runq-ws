@@ -183,7 +183,10 @@ function WRunqwsClient(opt = {}) {
     /**
      * 佇列發佈事件
      *
-     * @param {String} topic 輸入主題字串
+     * 伺服器寫入成功後，對訂閱該主題之每條連線派送該佇列資料(見queueChange事件)；派送失敗不影響寫入結果。
+     * topic須為非空字串，無效時resolve為{ err: 'invalid topic: must be a non-empty string' }，不寫入。
+     *
+     * @param {String} topic 輸入主題字串，須為非空字串
      * @param {*} input 輸入佇列用之輸入任意資訊
      * @param {Object} [option={}] 輸入設定物件，預設{}
      * @param {Object} [option.transData=null] 輸入佇列移轉資訊物件
@@ -211,7 +214,10 @@ function WRunqwsClient(opt = {}) {
     /**
      * 佇列變更事件
      *
-     * @param {String} topic 輸入主題字串
+     * 伺服器寫入成功後，對訂閱該主題之每條連線派送該佇列資料(見queueChange事件)；派送失敗不影響寫入結果。
+     * topic須為非空字串，無效時resolve為{ err: 'invalid topic: must be a non-empty string' }，不寫入。
+     *
+     * @param {String} topic 輸入主題字串，須為非空字串
      * @param {*} input 輸入佇列用之輸入任意資訊
      * @param {*} output 輸入佇列用之輸出任意資訊
      * @param {String} state 輸入佇列用之狀態字串
@@ -237,7 +243,11 @@ function WRunqwsClient(opt = {}) {
     /**
      * 訂閱事件
      *
-     * @param {String} topic 輸入欲訂閱主題字串
+     * 訂閱以「連線×主題」為單位登記於伺服器：同一連線重複訂閱同一主題為冪等(只收到一次)，連線關閉即移除該連線之全部訂閱，
+     * 重連後為新連線，須重新訂閱(如於open事件內呼叫)。任何非空字串(含'error'、'execute'等)皆只是一般主題，不影響伺服器之事件。
+     * topic須為非空字串，無效時resolve為{ err: 'invalid topic: must be a non-empty string' }，不登記；成功resolve為'success'。
+     *
+     * @param {String} topic 輸入欲訂閱主題字串，須為非空字串
      */
     function subTopic(topic) {
 
@@ -256,7 +266,10 @@ function WRunqwsClient(opt = {}) {
     /**
      * 取消訂閱事件
      *
-     * @param {String} topic 輸入欲取消主題字串
+     * 只移除本連線對該主題之訂閱，不影響其他連線之訂閱；本連線未訂閱該主題者為成功之空操作。
+     * topic須為非空字串，無效時resolve為{ err: 'invalid topic: must be a non-empty string' }；成功resolve為'success'。
+     *
+     * @param {String} topic 輸入欲取消主題字串，須為非空字串
      */
     function unsubTopic(topic) {
 
@@ -351,7 +364,9 @@ function WRunqwsClient(opt = {}) {
     /**
      * 由訂閱主題刪除佇列
      *
-     * @param {String} topic 輸入訂閱主題字串
+     * topic須為非空字串，無效時resolve為{ err: 'invalid topic: must be a non-empty string' }，不刪除。
+     *
+     * @param {String} topic 輸入訂閱主題字串，須為非空字串
      */
     function delQueueByTopic(topic) {
 

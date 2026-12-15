@@ -49,14 +49,29 @@
 import get from 'lodash-es/get.js'
 import map from 'lodash-es/map.js'
 import genID from 'wsemi/src/genID.mjs'
+import evEmit from 'wsemi/src/evEmit.mjs'
+import isestr from 'wsemi/src/isestr.mjs'
+import getDiagBriefErr from 'wsemi/src/getDiagBriefErr.mjs'
 import WConverwsServer from 'w-converws/src/WConverwsServer.mjs' //rollup編譯時得剔除ws與events
 import WOrm from 'w-orm-mongodb/src/WOrmMongodb.mjs' //rollup編譯時得剔除mongodb與stream
+
+
+//需topic之函數, 其topic須為非空字串, 無效時回固定詞彙之{ err }(不回顯值), 先於任何寫入與登記
+const FUNCS_WITH_TOPIC = new Set(['pushQueue', 'modifyQueue', 'subTopic', 'unsubTopic', 'delQueueByTopic'])
+const ERR_TOPIC = 'invalid topic: must be a non-empty string'
+const ERR_CONN = 'can not find connection'
 
 
 /**
  * 建立WebSocket伺服器
  *
  * Inherit: {@link https://yuda-lyu.github.io/w-converws/WConverwsServer.html WConverwsServer}
+ *
+ * 主題(topic)須為非空字串，任何非空字串(含'error'、'execute'、'clientChange'、'__proto__'等)皆只是一般主題，不會觸發或借用本物件之同名事件；
+ * subTopic、unsubTopic、pushQueue、modifyQueue、delQueueByTopic收到無效之topic時回{ err: 'invalid topic: must be a non-empty string' }(不回顯值)，不寫入、不登記。
+ * 訂閱由本物件自有之登記表以「連線×主題」為單位管理：同一連線重複訂閱同一主題為冪等，退訂只移除該連線對該主題之登記(未訂閱者退訂為成功之空操作)，連線關閉即移除其全部登記。
+ * pushQueue與modifyQueue於寫入成功後，對訂閱該主題之每條連線送出{ _mode: 'deliver', data: { topic, id, input, output, state } }；
+ * 派送不影響寫入結果，任一連線送出失敗(拋錯)不影響其他連線，亦不改變回傳('success')，失敗以本物件之error事件{ msg: 'can not deliver queue', err }通報，err僅含錯誤類型與代碼之安全摘要，不含酬載。
  *
  * @see {@link https://yuda-lyu.github.io/w-converws/WConverwsServer.html WConverwsServer}
  *
@@ -158,6 +173,94 @@ function WRunqwsServer(opt = {}) {
     let wcs = new WConverwsServer(opt)
 
 
+    //subs, 訂閱登記表(主題 -> 訂閱該主題之連線集合), 連線以w-converws給予各連線專屬之sendData代表;
+    //主題為任意遠端字串, 故以Map與Set為表, 不使用一般物件亦不借用wcs之事件命名空間(不使用wcs.on、wcs.off、wcs.emit於主題)
+    let subs = new Map()
+
+
+    //subscribe, 登記連線對主題之訂閱, 同一連線重複訂閱為冪等
+    function subscribe(topic, sendData) {
+        let sds = subs.get(topic)
+        if (sds === undefined) {
+            sds = new Set()
+            subs.set(topic, sds)
+        }
+        sds.add(sendData)
+    }
+
+
+    //unsubscribe, 只移除該連線對該主題之登記, 未訂閱者為空操作
+    function unsubscribe(topic, sendData) {
+        let sds = subs.get(topic)
+        if (sds === undefined) {
+            return
+        }
+        sds.delete(sendData)
+        if (sds.size === 0) {
+            subs.delete(topic)
+        }
+    }
+
+
+    //clientChange, 連線上下線時移除已不在連線陣列內者之全部登記
+    wcs.on('clientChange', function(clients) {
+
+        //check, 非陣列者無從判定在線連線, 維持現有登記(已關閉連線之sendData不會送出)
+        if (!Array.isArray(clients)) {
+            return
+        }
+
+        //live
+        let live = new Set()
+        for (let c of clients) {
+            if (c &amp;&amp; typeof c.sendData === 'function') {
+                live.add(c.sendData)
+            }
+        }
+
+        //remove
+        for (let [topic, sds] of subs) {
+            for (let sd of sds) {
+                if (!live.has(sd)) {
+                    sds.delete(sd)
+                }
+            }
+            if (sds.size === 0) {
+                subs.delete(topic)
+            }
+        }
+
+    })
+
+
+    //deliver, 對訂閱該主題之每條連線送出佇列資料, 任一連線送出拋錯不影響其他連線, 失敗經error事件通報安全摘要(不含酬載)
+    function deliver(topic, queue) {
+
+        //sds
+        let sds = subs.get(topic)
+        if (sds === undefined) {
+            return
+        }
+
+        //data
+        let data = {
+            _mode: 'deliver',
+            data: queue,
+        }
+
+        //sendData, 以快照逐一送出
+        for (let sendData of Array.from(sds)) {
+            try {
+                sendData(data)
+            }
+            catch (err) {
+                evEmit(wcs, 'error', [{ msg: 'can not deliver queue', err: getDiagBriefErr(err) }], { tag: 'w-runqws' })
+            }
+        }
+
+    }
+
+
     //execute
     wcs.on('execute', async function(func, _intput, callback, sendData) {
         //console.log('execute', func, _intput)
@@ -167,19 +270,10 @@ function WRunqwsServer(opt = {}) {
         let topic = get(_intput, 'topic', null)
 
 
-        //deliverQueue
-        function deliverQueue(queue) {
-            //console.log('deliverQueue', queue)
-
-            //data
-            let data = {
-                _mode: 'deliver',
-                data: queue,
-            }
-
-            //sendData
-            sendData(data)
-
+        //check topic, 先於任何寫入與登記
+        if (FUNCS_WITH_TOPIC.has(func) &amp;&amp; !isestr(topic)) {
+            callback({ err: ERR_TOPIC })
+            return
         }
 
 
@@ -213,19 +307,16 @@ function WRunqwsServer(opt = {}) {
                 state: 'ready',
             }
 
+            //bWrite
+            let bWrite = false
+
             //insert queue
             await worm.insert(r)
                 .then(function(msg) {
                     //console.log('pushQueue then', msg)
 
-                    //emit
-                    wcs.emit(topic, {
-                        topic,
-                        id,
-                        input: r.input,
-                        output: r.output,
-                        state: r.state,
-                    })
+                    //bWrite
+                    bWrite = true
 
                     //_output
                     _output = 'success'
@@ -238,6 +329,17 @@ function WRunqwsServer(opt = {}) {
                     _output = { err: msg }
 
                 })
+
+            //deliver, 寫入成功後才派送, 位於then與catch之外, 派送失敗不影響寫入結果
+            if (bWrite) {
+                deliver(topic, {
+                    topic,
+                    id,
+                    input: r.input,
+                    output: r.output,
+                    state: r.state,
+                })
+            }
 
             //callback
             callback(_output)
@@ -267,19 +369,16 @@ function WRunqwsServer(opt = {}) {
                     state,
                 }
 
+                //bWrite
+                let bWrite = false
+
                 //save queue
                 await worm.save(r)
                     .then(function(msg) {
                         //console.log('modifyQueue then', msg)
 
-                        //emit
-                        wcs.emit(topic, {
-                            topic,
-                            id,
-                            input,
-                            output,
-                            state,
-                        })
+                        //bWrite
+                        bWrite = true
 
                         //_output
                         _output = 'success'
@@ -292,6 +391,17 @@ function WRunqwsServer(opt = {}) {
                         _output = { err: msg }
 
                     })
+
+                //deliver, 寫入成功後才派送, 位於then與catch之外, 派送失敗不影響寫入結果
+                if (bWrite) {
+                    deliver(topic, {
+                        topic,
+                        id,
+                        input,
+                        output,
+                        state,
+                    })
+                }
 
             }
             else {
@@ -307,14 +417,22 @@ function WRunqwsServer(opt = {}) {
         }
         else if (func === 'subTopic') {
 
-            //bind
-            wcs.deliverQueue = deliverQueue
+            //check, 連線以其專屬之sendData代表
+            if (typeof sendData !== 'function') {
 
-            //on
-            wcs.on(topic, wcs.deliverQueue)
+                //_output
+                _output = { err: ERR_CONN }
 
-            //_output
-            _output = 'success'
+            }
+            else {
+
+                //subscribe, 同一連線重複訂閱為冪等
+                subscribe(topic, sendData)
+
+                //_output
+                _output = 'success'
+
+            }
 
             //callback
             callback(_output)
@@ -322,11 +440,8 @@ function WRunqwsServer(opt = {}) {
         }
         else if (func === 'unsubTopic') {
 
-            //off
-            wcs.off(topic, wcs.deliverQueue)
-
-            //unbind
-            wcs.deliverQueue = null
+            //unsubscribe, 只移除該連線對該主題之登記, 未訂閱者為空操作
+            unsubscribe(topic, sendData)
 
             //_output
             _output = 'success'
@@ -602,7 +717,7 @@ export default WRunqwsServer
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Tue Dec 15 2026 08:49:01 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Tue Dec 15 2026 12:34:04 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>
