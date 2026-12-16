@@ -74,19 +74,20 @@
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>建立WebSocket伺服器</p>
+    <dd class="tag-description"><ul class="dummy"><li><p>建立任務佇列伺服器(以w-converws之WebSocket傳輸, 以MongoDB保存)</p>
 <p>Inherit: <a href="https://yuda-lyu.github.io/w-converws/WConverwsServer.html">WConverwsServer</a></p>
-<p>主題(topic)須為非空字串，任何非空字串(含'error'、'execute'、'clientChange'、'<strong>proto</strong>'等)皆只是一般主題，不會觸發或借用本物件之同名事件；
+<p>只把傳輸相關鍵(port、host、heartbeatMs、verifyConn、上限類、onTrace、funLog、logDetail、debug)交給WConverwsServer，其餘鍵(如mongoUrl)不轉傳；綁定位址預設只限本機(127.0.0.1)。</p>
+<p>主題(topic)須為非空字串，任何非空字串(含'error'、'execute'、'connChange'、'clientPush'、'<strong>proto</strong>'等)皆只是一般主題，不會觸發或借用本物件之同名事件；
 subTopic、unsubTopic、pushQueue、modifyQueue、delQueueByTopic收到無效之topic時回{ err: 'invalid topic: must be a non-empty string' }(不回顯值)，不寫入、不登記。
-訂閱由本物件自有之登記表以「連線×主題」為單位管理：同一連線重複訂閱同一主題為冪等，退訂只移除該連線對該主題之登記(未訂閱者退訂為成功之空操作)，連線關閉即移除其全部登記。
-pushQueue與modifyQueue於寫入成功後，對訂閱該主題之每條連線送出{ _mode: 'deliver', data: { topic, id, input, output, state } }；
-派送不影響寫入結果，任一連線送出失敗(拋錯)不影響其他連線，亦不改變回傳('success')，失敗以本物件之error事件{ msg: 'can not deliver queue', err }通報，err僅含錯誤類型與代碼之安全摘要，不含酬載。</p></li></ul></dd>
+訂閱由本物件自有之登記表以「連線(clientId)×主題」為單位管理：同一連線重複訂閱同一主題為冪等，退訂只移除該連線對該主題之登記(未訂閱者退訂為成功之空操作)，連線關閉即移除其全部登記。
+pushQueue與modifyQueue於寫入成功後，對訂閱該主題之每條連線以pushTo送出佇列資料{ topic, id, input, output, state }，用戶端由'serverPush'事件(ctx.mode為'deliver')收到；
+派送不影響寫入結果與回傳('success')，任一連線送出失敗不影響其他連線。容量類暫拒(本端外送數達上限'server busy'、用戶端組裝中訊息數或位元組達上限'too many pending')者暫存於該連線之待送列依序重送(不丟棄)，其他失敗(如斷線、逾時、超過訊息上限)以本物件之error事件{ msg: 'can not deliver queue', err }通報，err僅含錯誤類型與代碼之安全摘要，不含酬載。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsServer.mjs.html">WRunqwsServer.mjs</a>, <a href="WRunqwsServer.mjs.html#line95">line 95</a>
+        <a href="WRunqwsServer.mjs.html">WRunqwsServer.mjs</a>, <a href="WRunqwsServer.mjs.html#line105">line 105</a>
     </li></ul></dd>
     
 
@@ -140,7 +141,7 @@ pushQueue與modifyQueue於寫入成功後，對訂閱該主題之每條連線送
 
     <h5 class="h5-examples">Example</h5>
     
-    <pre class="prettyprint"><code>import WRunqwsServer from 'w-runqws/dist/w-runqws-server.umd.js'let opt = {    mongoUrl: 'mongodb://username:password@127.0.0.1:27017',    mongoDb: 'wqws',    mongoCl: 'queues',    port: 8080,    authenticate: async function(token) {        //使用token驗證使用者身份        return new Promise(function(resolve, reject) {            setTimeout(function() {                resolve(true)            }, 1000)        })    },}//newlet wo = new WRunqwsServer(opt)wo.on('open', function() {    console.log(`Server running at: ws://localhost:${opt.port}`)    // //broadcast    // let n = 0    // setInterval(() => {    //     n += 1    //     wo.broadcast(`server: broadcast: hi(${n})`)    // }, 1000)})wo.on('error', function(err) {    console.log(`Server[port:${opt.port}]: error`, err)})wo.on('clientChange', function(clients) {    console.log(`Server[port:${opt.port}]: now clients: ${clients.length}`)})wo.on('execute', function(func, input, cb) {    console.log(`Server[port:${opt.port}]: execute`, func, input)    // if (func === 'add') {    //     let r = input.p1 + input.p2    //     cb(r)    // }})wo.on('broadcast', function(data) {    console.log(`Server[port:${opt.port}]: broadcast`, data)})wo.on('deliver', function(data) {    console.log(`Server[port:${opt.port}]: deliver`, data)})</code></pre>
+    <pre class="prettyprint"><code>import WRunqwsServer from 'w-runqws/dist/w-runqws-server.umd.js'let opt = {    mongoUrl: 'mongodb://username:password@127.0.0.1:27017',    mongoDb: 'wqws',    mongoCl: 'queues',    port: 8080,    //host: '0.0.0.0', //需對外服務者明給, 預設只綁127.0.0.1    verifyConn: async function({ authorization }) {        //使用authorization驗證使用者身份, 須嚴格回傳true才放行        return authorization === 'Bearer my-token'    },}//newlet wo = new WRunqwsServer(opt)wo.ready.then(function(ok) {    console.log(ok ? `Server running at: ws://127.0.0.1:${opt.port}` : 'server failed to start')    // //pushAll    // wo.pushAll('server: hi')})wo.on('error', function(msg) {    console.log(`Server[port:${opt.port}]: error`, msg)})wo.on('connChange', function(clientIds) {    console.log(`Server[port:${opt.port}]: now clients: ${clientIds.length}`)})wo.on('execute', function(func, input, pm, ctx) {    console.log(`Server[port:${opt.port}]: execute`, func, input, ctx.clientId)    // if (func === 'add') {    //     pm.resolve(input.p1 + input.p2)    // }})wo.on('clientPush', function(data, ctx) {    console.log(`Server[port:${opt.port}]: clientPush`, ctx.mode, data)})</code></pre>
 
 
 
@@ -237,7 +238,7 @@ pushQueue與modifyQueue於寫入成功後，對訂閱該主題之每條連線送
 
         <tr>
             
-                <td class="name"><code>url</code></td>
+                <td class="name"><code>mongoUrl</code></td>
             
 
             <td class="type">
@@ -277,7 +278,7 @@ pushQueue與modifyQueue於寫入成功後，對訂閱該主題之每條連線送
 
         <tr>
             
-                <td class="name"><code>db</code></td>
+                <td class="name"><code>mongoDb</code></td>
             
 
             <td class="type">
@@ -317,7 +318,7 @@ pushQueue與modifyQueue於寫入成功後，對訂閱該主題之每條連線送
 
         <tr>
             
-                <td class="name"><code>cl</code></td>
+                <td class="name"><code>mongoCl</code></td>
             
 
             <td class="type">
@@ -390,14 +391,54 @@ pushQueue與modifyQueue於寫入成功後，對訂閱該主題之每條連線送
                 </td>
             
 
-            <td class="description last"><p>輸入WebSocket伺服器所在port，預設8080</p></td>
+            <td class="description last"><p>輸入WebSocket伺服器所在port，0為系統配發(實際之埠見funLog之'listening'事件)，未給或無效者取預設8080</p></td>
         </tr>
 
     
 
         <tr>
             
-                <td class="name"><code>authenticate</code></td>
+                <td class="name"><code>host</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">String</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+
+                
+                </td>
+            
+
+            
+                <td class="default">
+                
+                    <code>'127.0.0.1'</code>
+                
+                </td>
+            
+
+            <td class="description last"><p>輸入綁定位址，預設'127.0.0.1'(只接受本機連線)，需對外服務者明給'0.0.0.0'</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>verifyConn</code></td>
             
 
             <td class="type">
@@ -413,6 +454,8 @@ pushQueue與modifyQueue於寫入成功後，對訂閱該主題之每條連線送
             
                 <td class="attributes">
                 
+                    &lt;optional><br>
+                
 
                 
 
@@ -426,7 +469,7 @@ pushQueue與modifyQueue於寫入成功後，對訂閱該主題之每條連線送
                 </td>
             
 
-            <td class="description last"><p>輸入使用者身份認證函數，供伺服器端驗證之用，函數會傳入使用者端連線之token參數，回傳為Promise，resolve(true)為驗證通過，resolve(false)為驗證不通過</p></td>
+            <td class="description last"><p>輸入身分驗證函數(sync或async)，以({ apiType, authorization, query, headers, address })呼叫，回傳(或resolve)嚴格等於true才放行；未給則全部放行。身分驗證責任：本套件不驗證token，只呼叫使用方注入之verifyConn，使用方須自行完整驗證(token有效、使用者存在且啟用、部署方授權)</p></td>
         </tr>
 
     
@@ -459,7 +502,7 @@ pushQueue與modifyQueue於寫入成功後，對訂閱該主題之每條連線送
 
         
 <div class="param-desc">
-    <p>回傳通訊物件，可監聽事件open、error、clientChange、execute、broadcast、deliver，可使用函數broadcast</p>
+    <p>回傳通訊物件(WConverwsServer實例)，具ready(Promise恆resolve布林值)、stop()、pushAll()、pushTo()，事件execute、clientPush、connChange、error</p>
 </div>
 
 
@@ -518,7 +561,7 @@ pushQueue與modifyQueue於寫入成功後，對訂閱該主題之每條連線送
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Tue Dec 15 2026 12:34:04 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Wed Dec 16 2026 19:15:39 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>
