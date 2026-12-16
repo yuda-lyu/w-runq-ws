@@ -1,10 +1,8 @@
-//訂閱登記表(連線×主題)之行為: 真w-converws伺服器、真ws用戶端, 資料庫為記憶體假實作(見tools/fakeDbHook.mjs)
-//規格出處: sgud/rule/rulebook.md R1、R2(訂閱由本庫自有之登記表以連線×主題為單位管理)
+//訂閱登記表(連線×主題)之行為: 真w-converws伺服器、真用戶端, 資料庫為記憶體假實作(見tools/fakeDbHook.mjs)
+//規格出處: sgud/rule/rulebook.md R1、R2(訂閱由本庫自有之登記表以連線(clientId)×主題為單位管理)
 import assert from 'assert'
-import WebSocket from 'ws'
 import { importServer } from './tools/fakeDbHook.mjs'
-import { startServer } from './tools/serverHarness.mjs'
-import { waitUntil } from './tools/rawClient.mjs'
+import { startServer, emitExec, spyPushTo } from './tools/serverHarness.mjs'
 
 
 //t, 各案使用獨立之主題, 避免同一伺服器上之案互相影響
@@ -17,11 +15,6 @@ let t = (name) => {
 //recv, 取用戶端收到之某主題之派送
 let recv = (c, topic) => {
     return c.deliveries.filter((d) => d && d.topic === topic)
-}
-
-//wait客戶端之連線自伺服器之連線陣列移除(登記表於同一次clientChange內先於本夾具之監聽處理)
-let waitGone = async (h, c) => {
-    await waitUntil(() => !h.sockets().includes(c.serverSocket), 5000, 'clientChange(close) timeout')
 }
 
 
@@ -185,42 +178,33 @@ describe('api-sub-registry', function() {
 
     describe('連線關閉即移除其全部登記', function() {
 
-        //以「改寫已關閉之伺服端連線物件為仍開啟並計其send次數」區分登記是否已移除:
-        //登記若殘留,派送會呼叫該連線之sendData並經send送出; 登記已移除則不會呼叫(關閉者之readyState原不為OPEN,不改寫則殘留亦無從觀察)
-        let reviveAndCount = (c) => {
-            let n = { send: 0 }
-            Object.defineProperty(c.serverSocket, 'readyState', { value: WebSocket.OPEN, configurable: true })
-            c.serverSocket.send = () => {
-                n.send++
-            }
-            return n
-        }
+        //以攔截wcs.pushTo點算「派送是否仍嘗試送往已關閉之連線」: 登記若殘留, 派送會呼叫pushTo(clientId);
+        //派送之pushTo於pushQueue回覆前呼叫, 故回覆後即可點算(不需等待)
 
-        it('連線關閉後其登記被移除(以派送時之send次數驗)', async function() {
+        it('連線關閉後其登記被移除(以派送時pushTo之呼叫驗)', async function() {
             let tp = t('closed')
             let A = await h.connect() //將被關閉
             let B = await h.connect() //對照: 仍在線
             let C = await h.connect()
             await A.exec('subTopic', { topic: tp })
             await B.exec('subTopic', { topic: tp })
-            let nB = { send: 0 }
-            let sendB = B.serverSocket.send.bind(B.serverSocket)
-            B.serverSocket.send = (...args) => {
-                nB.send++
-                return sendB(...args)
-            }
 
             await A.close()
-            await waitGone(h, A)
-            let nA = reviveAndCount(A)
-
-            //派送於pushQueue之回覆前同步完成,故回覆後即可點算(不需等待)
-            await C.exec('pushQueue', { topic: tp, input: 'x8' })
-            assert.strictEqual(nA.send, 0, '已關閉連線之登記必須已移除,不得再被派送')
-            assert.strictEqual(nB.send, 1, '對照: 在線連線之send被呼叫一次(證明計數有鑑別力)')
+            await h.waitGone(A)
+            let spy = spyPushTo(h.wcs)
+            let nErr = h.errors.length
+            try {
+                await C.exec('pushQueue', { topic: tp, input: 'x8' })
+                assert.strictEqual(spy.of(A.clientId).length, 0, '已關閉連線之登記必須已移除,不得再被派送')
+                assert.strictEqual(spy.of(B.clientId).length, 1, '對照: 在線連線被派送一次(證明計數有鑑別力)')
+            }
+            finally {
+                spy.restore()
+            }
 
             await h.flush(C, [B])
             assert.strictEqual(recv(B, tp).length, 1)
+            assert.strictEqual(h.errors.length, nErr, '不得因已關閉之連線而通報派送失敗')
         })
 
         it('連線關閉後重新連線不繼承舊連線之訂閱', async function() {
@@ -229,7 +213,7 @@ describe('api-sub-registry', function() {
             let C = await h.connect()
             await A.exec('subTopic', { topic: tp })
             await A.close()
-            await waitGone(h, A)
+            await h.waitGone(A)
 
             let A2 = await h.connect() //同一使用者之重連: 新連線,須自行重新訂閱
             await C.exec('pushQueue', { topic: tp, input: 'x9' })
@@ -253,32 +237,42 @@ describe('api-sub-registry', function() {
             await A.exec('subTopic', { topic: tp2 })
             await B.exec('subTopic', { topic: tp1 })
             await A.close()
-            await waitGone(h, A)
-            let nA = reviveAndCount(A)
+            await h.waitGone(A)
 
-            await C.exec('pushQueue', { topic: tp1, input: 'a' })
-            await C.exec('pushQueue', { topic: tp2, input: 'b' })
+            let spy = spyPushTo(h.wcs)
+            try {
+                await C.exec('pushQueue', { topic: tp1, input: 'a' })
+                await C.exec('pushQueue', { topic: tp2, input: 'b' })
+                assert.strictEqual(spy.of(A.clientId).length, 0, 'A對兩個主題之登記皆須移除')
+            }
+            finally {
+                spy.restore()
+            }
             await h.flush(C, [B])
-
-            assert.strictEqual(nA.send, 0, 'A對兩個主題之登記皆須移除')
             assert.strictEqual(recv(B, tp1).length, 1)
         })
 
-        it('反覆連線訂閱關閉,其後之派送不再呼叫任何已關閉連線(登記無殘留)', async function() {
+        it('反覆連線訂閱關閉,其後之派送不再送往任何已關閉連線(登記無殘留)', async function() {
             let tp = t('cycles')
             let C = await h.connect()
-            let counts = []
+            let gone = []
             for (let i = 0; i < 5; i++) {
                 let c = await h.connect()
                 await c.exec('subTopic', { topic: tp })
                 await c.close()
-                await waitGone(h, c)
-                counts.push(reviveAndCount(c))
+                await h.waitGone(c)
+                gone.push(c)
             }
 
-            await C.exec('pushQueue', { topic: tp, input: 'x11' })
-
-            assert.deepStrictEqual(counts.map((n) => n.send), [0, 0, 0, 0, 0])
+            let spy = spyPushTo(h.wcs)
+            try {
+                await C.exec('pushQueue', { topic: tp, input: 'x11' })
+                assert.deepStrictEqual(spy.calls, [])
+            }
+            finally {
+                spy.restore()
+            }
+            assert.strictEqual(gone.length, 5)
         })
 
     })
@@ -303,6 +297,7 @@ describe('api-sub-registry', function() {
             assert.deepStrictEqual(ds[0].input, input)
             assert.strictEqual(ds[0].output, null)
             assert.strictEqual(ds[0].state, 'ready')
+            assert.strictEqual(A.broadcasts.length, 0, '派送須為deliver模式,不得成為廣播')
         })
 
         it('modifyQueue成功後派送{ topic, id, input, output, state },並與寫入一致', async function() {
@@ -352,18 +347,23 @@ describe('api-sub-registry', function() {
             assert.strictEqual(h.errors.length, n0)
         })
 
-        it('訂閱時sendData不可用(無連線)回固定詞彙之{ err },且不登記', async function() {
+        it('execute之ctx無clientId(無連線)時subTopic回固定詞彙之{ err }且不登記,unsubTopic為空操作', async function() {
             let tp = t('no-connection')
             let C = await h.connect()
-            let r = await new Promise((resolve) => {
-                h.wcs.emit('execute', 'subTopic', { topic: tp }, resolve, undefined)
-            })
-            assert.deepStrictEqual(r, { err: 'can not find connection' })
+            for (let ctx of [undefined, {}, { clientId: '' }, { clientId: 5 }]) {
+                assert.deepStrictEqual(await emitExec(h.wcs, 'subTopic', { topic: tp }, ctx), { err: 'can not find connection' })
+                assert.strictEqual(await emitExec(h.wcs, 'unsubTopic', { topic: tp }, ctx), 'success')
+            }
 
-            //未登記: 推佇列時不得產生派送失敗之error事件
-            let n0 = h.errors.length
-            assert.strictEqual(await C.exec('pushQueue', { topic: tp, input: 'z' }), 'success')
-            assert.strictEqual(h.errors.length, n0)
+            //未登記: 推佇列時不得嘗試派送
+            let spy = spyPushTo(h.wcs)
+            try {
+                assert.strictEqual(await C.exec('pushQueue', { topic: tp, input: 'z' }), 'success')
+                assert.deepStrictEqual(spy.calls, [])
+            }
+            finally {
+                spy.restore()
+            }
         })
 
     })
@@ -371,11 +371,12 @@ describe('api-sub-registry', function() {
 })
 
 
-//以合成之clientChange事件(與w-converws交給監聽者之參數同形)驅動登記表之移除邏輯; 合成事件會改變夾具所記之連線陣列, 故每案各用獨立之伺服器
-describe('api-sub-registry(clientChange合成事件)', function() {
+//以合成之connChange事件(與w-converws交給監聽者之參數同形)驅動登記表之移除邏輯; 合成事件會改變夾具所記之在線清單, 故每案各用獨立之伺服器
+describe('api-sub-registry(connChange合成事件)', function() {
 
     let WRunqwsServer = null
     let h = null
+    let spy = null
 
     before(async function() {
         WRunqwsServer = await importServer()
@@ -383,102 +384,78 @@ describe('api-sub-registry(clientChange合成事件)', function() {
 
     beforeEach(async function() {
         h = await startServer(WRunqwsServer, { mongoCl: 'sub-registry-cc' })
+        //'fake-'開頭之clientId不實際送出, 只記錄
+        spy = spyPushTo(h.wcs, (clientId) => String(clientId).startsWith('fake-') ? Promise.resolve() : undefined)
     })
 
     afterEach(async function() {
         await h.stop()
     })
 
-    //subFake, 以execute事件登記一個假連線(與w-converws交給execute監聽者之參數相同)
-    let subFake = (topic, sendData) => {
-        return new Promise((resolve) => {
-            h.wcs.emit('execute', 'subTopic', { topic }, resolve, sendData)
-        })
+    //subFake, 以execute事件登記一個假連線
+    let subFake = (topic, clientId) => {
+        return emitExec(h.wcs, 'subTopic', { topic }, { clientId })
     }
 
-    it('登記之連線不在clientChange之連線陣列時被移除,在陣列內者保留', async function() {
+    it('登記之連線不在connChange之在線清單時被移除,在清單內者保留', async function() {
         let tp = t('synthetic')
         let C = await h.connect()
-        let sentF = []
-        let sentG = []
-        let F = (data) => {
-            sentF.push(data)
-        }
-        let G = (data) => {
-            sentG.push(data)
-        }
-        assert.strictEqual(await subFake(tp, F), 'success')
-        assert.strictEqual(await subFake(tp, G), 'success')
+        assert.strictEqual(await subFake(tp, 'fake-F'), 'success')
+        assert.strictEqual(await subFake(tp, 'fake-G'), 'success')
 
         await C.exec('pushQueue', { topic: tp, input: 'both' })
-        assert.strictEqual(sentF.length, 1, 'F已登記')
-        assert.strictEqual(sentG.length, 1, 'G已登記')
+        assert.strictEqual(spy.of('fake-F').length, 1, 'F已登記')
+        assert.strictEqual(spy.of('fake-G').length, 1, 'G已登記')
 
         //只剩G在線: F被移除、G保留(兩者分開計, 錯留F而誤刪G亦須紅燈)
-        h.wcs.emit('clientChange', [{ sendData: G }])
-        sentF.length = 0
-        sentG.length = 0
+        h.wcs.emit('connChange', ['fake-G'])
+        spy.calls.length = 0
         await C.exec('pushQueue', { topic: tp, input: 'only-G' })
-        assert.strictEqual(sentF.length, 0, 'F已不在連線陣列內,其登記須移除')
-        assert.strictEqual(sentG.length, 1, 'G仍在連線陣列內,其登記須保留')
-        assert.strictEqual(sentG[0].data.input, 'only-G')
+        assert.strictEqual(spy.of('fake-F').length, 0, 'F已不在在線清單內,其登記須移除')
+        assert.strictEqual(spy.of('fake-G').length, 1, 'G仍在在線清單內,其登記須保留')
+        assert.strictEqual(spy.of('fake-G')[0].data.input, 'only-G')
 
         //全部離線
-        h.wcs.emit('clientChange', [])
-        sentF.length = 0
-        sentG.length = 0
+        h.wcs.emit('connChange', [])
+        spy.calls.length = 0
         await C.exec('pushQueue', { topic: tp, input: 'none' })
-        assert.strictEqual(sentF.length, 0)
-        assert.strictEqual(sentG.length, 0)
+        assert.deepStrictEqual(spy.calls, [])
     })
 
-    it('clientChange之引數非陣列時不拋錯且維持現有登記', async function() {
-        let tp = t('bad-clientchange')
+    it('connChange之引數非陣列時不拋錯且維持現有登記', async function() {
+        let tp = t('bad-connchange')
         let C = await h.connect()
-        let sent = []
-        assert.strictEqual(await subFake(tp, (data) => {
-            sent.push(data)
-        }), 'success')
+        assert.strictEqual(await subFake(tp, 'fake-G'), 'success')
 
         for (let v of [undefined, null, 'x', 1, {}]) {
-            h.wcs.emit('clientChange', v)
+            h.wcs.emit('connChange', v)
         }
 
         await C.exec('pushQueue', { topic: tp, input: 'x12' })
-        assert.strictEqual(sent.length, 1)
+        assert.strictEqual(spy.of('fake-G').length, 1)
     })
 
-    it('clientChange之連線陣列含無sendData者(剛連線尚未綁定)時不拋錯,在線連線之登記保留', async function() {
-        let tp = t('no-senddata')
+    it('connChange之清單含非字串項時不拋錯,在線連線之登記保留', async function() {
+        let tp = t('odd-items')
         let C = await h.connect()
-        let sent = []
-        let G = (data) => {
-            sent.push(data)
-        }
-        assert.strictEqual(await subFake(tp, G), 'success')
+        assert.strictEqual(await subFake(tp, 'fake-G'), 'success')
 
-        h.wcs.emit('clientChange', [null, undefined, {}, { sendData: 'not-a-function' }, { sendData: G }])
+        h.wcs.emit('connChange', [null, undefined, {}, 1, 'fake-G'])
 
         await C.exec('pushQueue', { topic: tp, input: 'x13' })
-        assert.strictEqual(sent.length, 1)
+        assert.strictEqual(spy.of('fake-G').length, 1)
     })
 
     it('某主題之登記全數移除後,該主題之後可再被訂閱與派送', async function() {
         let tp = t('empty-topic')
         let C = await h.connect()
-        let sent = []
-        let F = (data) => {
-            sent.push(data)
-        }
-        await subFake(tp, F)
-        h.wcs.emit('clientChange', [])
+        await subFake(tp, 'fake-F')
+        h.wcs.emit('connChange', [])
 
-        let G = (data) => {
-            sent.push(data)
-        }
-        assert.strictEqual(await subFake(tp, G), 'success')
+        assert.strictEqual(await subFake(tp, 'fake-G'), 'success')
         await C.exec('pushQueue', { topic: tp, input: 'again' })
-        assert.strictEqual(sent.length, 1)
+        assert.strictEqual(spy.of('fake-F').length, 0)
+        assert.strictEqual(spy.of('fake-G').length, 1)
     })
 
 })

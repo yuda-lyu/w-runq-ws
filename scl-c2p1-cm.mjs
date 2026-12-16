@@ -5,8 +5,8 @@ import _ from 'lodash-es'
 //client: Consumer
 
 let opt = {
-    url: 'ws://localhost:8080',
-    token: '*',
+    url: 'ws://127.0.0.1:8080',
+    getToken: () => 'demo-token', //伺服器以verifyConn驗證身分時給
     //takeNumLimit: 1, //0 for non-blocking, 1~n for blocking and need to call cb() in queueChange
 }
 
@@ -17,30 +17,27 @@ let dtqs = {}
 //new
 let wo = new WRunqwsClient(opt)
 
-wo.on('open', function() {
-    console.log('client nodejs[port:8080]: open')
+wo.on('connOpen', function() {
+    console.log('client nodejs[port:8080]: connOpen')
 
     //subTopic
     wo.subTopic(missionTopic)
+        .catch(function(err) {
+            console.log('client nodejs[port:8080]: subTopic failed', err)
+        })
 
 })
-wo.on('openOnce', function() {
-    console.log('client nodejs[port:8080]: openOnce')
+wo.on('connClose', function(reason) {
+    console.log('client nodejs[port:8080]: connClose', reason)
 })
-wo.on('close', function() {
-    console.log('client nodejs[port:8080]: close')
+wo.on('error', function(msg) {
+    console.log('client nodejs[port:8080]: error', msg)
 })
-wo.on('error', function(err) {
-    console.log('client nodejs[port:8080]: error', err)
+wo.on('connReconnect', function() {
+    console.log('client nodejs[port:8080]: connReconnect')
 })
-wo.on('reconn', function() {
-    console.log('client nodejs[port:8080]: reconn')
-})
-wo.on('broadcast', function(data) {
-    console.log('client nodejs[port:8080]: broadcast', data)
-})
-wo.on('deliver', function(data) {
-    //console.log('client nodejs[port:8080]: deliver', data)
+wo.on('serverPush', function(data, ctx) {
+    //console.log('client nodejs[port:8080]: serverPush', ctx.mode, data)
 })
 wo.on('queueChange', function(topic, id, input, output, state, cb) {
     //console.log('client nodejs[port:8080]: queueChange', topic, id, input, output, state, cb)
@@ -91,6 +88,9 @@ wo.on('queueChange', function(topic, id, input, output, state, cb) {
 
             //modifyQueue, response result from lastone queue
             wo.modifyQueue(topic, id, input, output, state)
+                .catch(function(err) {
+                    console.log('client nodejs[port:8080]: modifyQueue failed', err)
+                })
 
             //delete
             delete dtqs[pid]

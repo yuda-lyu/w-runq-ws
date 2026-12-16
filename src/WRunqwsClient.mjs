@@ -4,25 +4,36 @@ import queue from 'wsemi/src/queue.mjs'
 import WConverwsClient from 'w-converws/src/WConverwsClient.mjs'
 
 
+//佇列函數同時送出(尚未回覆)之上限. 伺服器對每條連線之請求名額有上限(opt.maxInflightPerConn, 預設64), 超過即拒收,
+//故超出者於用戶端依序等候, 不因大量併發呼叫而遭拒. 名額於伺服器收到回覆之確認後才釋放, 同批到達之新請求可能早於釋放,
+//故伺服器上限須不小於本值之2倍; 取16, 預設64之下另有32個名額可供使用端自行呼叫之execute
+const N_INFLIGHT = 16
+
+
 /**
  * 建立WebSocket使用者(Node.js與Browser)端物件
  *
  * Inherit: {@link https://yuda-lyu.github.io/w-converws/WConverwsClient.html WConverwsClient}
  *
+ * 伺服器以pushTo派送之佇列資料由'serverPush'事件(ctx.mode為'deliver')收到，本物件依序放入待處理列，以queueChange事件交給使用端；廣播(ctx.mode為'broadcast')不入列。
+ * 各佇列操作函數回傳之Promise，於傳輸層失敗(斷線、逾時、驗證未過、伺服器忙碌等)時reject固定詞彙字串；伺服端處理結果(含{ err })仍以resolve回傳。
+ * 各佇列操作函數同時送出至多16筆(尚未回覆者)，超出者依呼叫順序等候，故大量併發呼叫不會超過伺服器每連線之請求名額(opt.maxInflightPerConn，預設64；伺服器調低時須不小於32)；傳輸層之閒置逾時自實際送出起算。
+ *
  * @see {@link https://yuda-lyu.github.io/w-converws/WConverwsClient.html WConverwsClient}
  *
  * @class
- * @param {Object} [opt={}] 輸入設定物件，預設{}
+ * @param {Object} [opt={}] 輸入設定物件，預設{}，未列者同WConverwsClient(如tokenType、reconnection、timeout)
  * @param {String} [opt.url='ws://localhost:8080'] 輸入WebSocket伺服器ws網址，預設為'ws://localhost:8080'
- * @param {String} [opt.token='*'] 輸入使用者認證用token，預設為'*'
- * @returns {Object} 回傳通訊物件，可監聽事件open、openOnce、close、error、reconn、broadcast、deliver、queueChange，可執行事件pushQueue、modifyQueue、subTopic、unsubTopic、delQueueByTopic、delQueueByID、delQueueByIDs、delQueueByMatches
+ * @param {Function} [opt.getToken] 輸入取得token之函數(sync或async)，伺服器以verifyConn驗證身分時使用；未給則不帶token(opt.token已移除，給值者建構時拋錯)
+ * @param {Integer} [opt.takeNumLimit=0] 輸入同時處理中之佇列數上限(0為不限)，queueChange之第6個參數cb呼叫後才交下一筆
+ * @returns {Object} 回傳通訊物件，可監聽事件connOpen、connClose、connReconnect、error、serverPush、queueChange，可執行函數pushQueue、modifyQueue、subTopic、unsubTopic、getQueueByTopic、getQueueByID、getQueueByIDs、getQueueByMatches、delQueueByTopic、delQueueByID、delQueueByIDs、delQueueByMatches、execute、push、close
  * @example
  *
  * import WRunqwsClient from 'w-runqws/dist/w-runqws-client.umd.js'
  *
  * let opt = {
  *     url: 'ws://localhost:8080',
- *     token: '*',
+ *     //getToken: () => 'my-token', //伺服器以verifyConn驗證身分時給
  * }
  *
  * let missionTopic = 'parser|texts'
@@ -30,8 +41,8 @@ import WConverwsClient from 'w-converws/src/WConverwsClient.mjs'
  * //new
  * let wo = new WRunqwsClient(opt)
  *
- * wo.on('open', function() {
- *     console.log('client nodejs[port:8080]: open')
+ * wo.on('connOpen', function() {
+ *     console.log('client nodejs[port:8080]: connOpen')
  *
  *     // //delQueueByTopic
  *     // wo.delQueueByTopic(missionTopic)
@@ -66,25 +77,19 @@ import WConverwsClient from 'w-converws/src/WConverwsClient.mjs'
  *     }, 50)
  *
  * })
- * wo.on('openOnce', function() {
- *     console.log('client nodejs[port:8080]: openOnce')
+ * wo.on('connClose', function(reason) {
+ *     console.log('client nodejs[port:8080]: connClose', reason)
  * })
- * wo.on('close', function() {
- *     console.log('client nodejs[port:8080]: close')
+ * wo.on('connReconnect', function() {
+ *     console.log('client nodejs[port:8080]: connReconnect')
  * })
- * wo.on('error', function(err) {
- *     console.log('client nodejs[port:8080]: error', err)
+ * wo.on('error', function(msg) {
+ *     console.log('client nodejs[port:8080]: error', msg)
  * })
- * wo.on('reconn', function() {
- *     console.log('client nodejs[port:8080]: reconn')
+ * wo.on('serverPush', function(data, ctx) {
+ *     //console.log('client nodejs[port:8080]: serverPush', ctx.mode, data)
  * })
- * wo.on('broadcast', function(data) {
- *     console.log('client nodejs[port:8080]: broadcast', data)
- * })
- * wo.on('deliver', function(data) {
- *     //console.log('client nodejs[port:8080]: deliver', data)
- * })
- * wo.on('queueChange', function(topic, id, input, output, state) {
+ * wo.on('queueChange', function(topic, id, input, output, state, cb) {
  *     //console.log('client nodejs[port:8080]: queueChange', topic, id, input, output, state)
  *     console.log('queueChange', input, output, state)
  *
@@ -102,8 +107,14 @@ import WConverwsClient from 'w-converws/src/WConverwsClient.mjs'
  *             //modifyQueue
  *             wo.modifyQueue(topic, id, input, output, state)
  *
+ *             //cb
+ *             cb()
+ *
  *         }, 1000)
  *
+ *     }
+ *     else {
+ *         cb()
  *     }
  *
  * })
@@ -119,9 +130,6 @@ function WRunqwsClient(opt = {}) {
     //default
     if (!opt.url) {
         opt.url = 'ws://localhost:8080'
-    }
-    if (!opt.token) {
-        opt.token = '*'
     }
     if (!opt.takeNumLimit) {
         opt.takeNumLimit = 0
@@ -163,8 +171,13 @@ function WRunqwsClient(opt = {}) {
     })
 
 
-    //wcc deliver, 伺服器使用deliver給有訂閱主題的各客戶端資料
-    wcc.on('deliver', function(data) {
+    //wcc serverPush, 伺服器以pushTo(ctx.mode為'deliver')派送佇列資料給訂閱該主題之本連線; 廣播不入列
+    wcc.on('serverPush', function(data, ctx) {
+
+        //check
+        if (get(ctx, 'mode', null) !== 'deliver') {
+            return
+        }
 
         //topic
         let topic = get(data, 'topic', null)
@@ -178,6 +191,32 @@ function WRunqwsClient(opt = {}) {
         wq.push(data)
 
     })
+
+
+    //qx, 佇列函數之送出列: 未達上限時於呼叫當下送出, 達上限者依呼叫順序等候前者回覆
+    let qx = queue(N_INFLIGHT)
+    qx.on('message', function() {
+
+        //get
+        let job = qx.get()
+        if (!job) {
+            return
+        }
+
+        //execute, 不論成敗皆釋放名額
+        wcc.execute(job.func, job.input)
+            .then(job.resolve, job.reject)
+            .finally(qx.cb)
+
+    })
+
+
+    //send, 佇列函數之送出; input於呼叫當下取快照, 等候期間呼叫端改動原物件不影響送出內容
+    function send(func, _input) {
+        return new Promise(function(resolve, reject) {
+            qx.push({ func, input: cloneDeep(_input), resolve, reject })
+        })
+    }
 
 
     /**
@@ -205,7 +244,7 @@ function WRunqwsClient(opt = {}) {
         }
 
         //execute
-        return wcc.execute('pushQueue', _input)
+        return send('pushQueue', _input)
 
     }
     wcc.pushQueue = pushQueue
@@ -234,7 +273,7 @@ function WRunqwsClient(opt = {}) {
         }
 
         //execute
-        return wcc.execute('modifyQueue', _input)
+        return send('modifyQueue', _input)
 
     }
     wcc.modifyQueue = modifyQueue
@@ -257,7 +296,7 @@ function WRunqwsClient(opt = {}) {
         }
 
         //execute
-        return wcc.execute('subTopic', _input)
+        return send('subTopic', _input)
 
     }
     wcc.subTopic = subTopic
@@ -279,7 +318,7 @@ function WRunqwsClient(opt = {}) {
         }
 
         //execute
-        return wcc.execute('unsubTopic', _input)
+        return send('unsubTopic', _input)
 
     }
     wcc.unsubTopic = unsubTopic
@@ -298,7 +337,7 @@ function WRunqwsClient(opt = {}) {
         }
 
         //execute
-        return wcc.execute('getQueueByTopic', _input)
+        return send('getQueueByTopic', _input)
 
     }
     wcc.getQueueByTopic = getQueueByTopic
@@ -317,7 +356,7 @@ function WRunqwsClient(opt = {}) {
         }
 
         //execute
-        return wcc.execute('getQueueByID', _input)
+        return send('getQueueByID', _input)
 
     }
     wcc.getQueueByID = getQueueByID
@@ -336,7 +375,7 @@ function WRunqwsClient(opt = {}) {
         }
 
         //execute
-        return wcc.execute('getQueueByIDs', _input)
+        return send('getQueueByIDs', _input)
 
     }
     wcc.getQueueByIDs = getQueueByIDs
@@ -355,7 +394,7 @@ function WRunqwsClient(opt = {}) {
         }
 
         //execute
-        return wcc.execute('getQueueByMatches', _input)
+        return send('getQueueByMatches', _input)
 
     }
     wcc.getQueueByMatches = getQueueByMatches
@@ -376,7 +415,7 @@ function WRunqwsClient(opt = {}) {
         }
 
         //execute
-        return wcc.execute('delQueueByTopic', _input)
+        return send('delQueueByTopic', _input)
 
     }
     wcc.delQueueByTopic = delQueueByTopic
@@ -395,7 +434,7 @@ function WRunqwsClient(opt = {}) {
         }
 
         //execute
-        return wcc.execute('delQueueByID', _input)
+        return send('delQueueByID', _input)
 
     }
     wcc.delQueueByID = delQueueByID
@@ -414,7 +453,7 @@ function WRunqwsClient(opt = {}) {
         }
 
         //execute
-        return wcc.execute('delQueueByIDs', _input)
+        return send('delQueueByIDs', _input)
 
     }
     wcc.delQueueByIDs = delQueueByIDs
@@ -433,7 +472,7 @@ function WRunqwsClient(opt = {}) {
         }
 
         //execute
-        return wcc.execute('delQueueByMatches', _input)
+        return send('delQueueByMatches', _input)
 
     }
     wcc.delQueueByMatches = delQueueByMatches

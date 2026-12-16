@@ -5,8 +5,8 @@ import genID from 'wsemi/src/genID.mjs'
 //client: Producer
 
 let opt = {
-    url: 'ws://localhost:8080',
-    token: '*',
+    url: 'ws://127.0.0.1:8080',
+    getToken: () => 'demo-token', //伺服器以verifyConn驗證身分時給
 }
 
 let missionTopic = 'merge|texts'
@@ -14,14 +14,17 @@ let missionTopic = 'merge|texts'
 //new
 let wo = new WRunqwsClient(opt)
 
-wo.on('open', function() {
-    console.log('client nodejs[port:8080]: open')
+wo.on('connOpen', function() {
+    console.log('client nodejs[port:8080]: connOpen')
 
     //pid
     let pid = genID()
 
     //subTopic
     wo.subTopic(missionTopic)
+        .catch(function(err) {
+            console.log('client nodejs[port:8080]: subTopic failed', err)
+        })
 
     function addMission(n, num) {
 
@@ -38,6 +41,9 @@ wo.on('open', function() {
 
         //pushQueue
         wo.pushQueue(missionTopic, input, option)
+            .catch(function(err) {
+                console.log('client nodejs[port:8080]: pushQueue failed', err)
+            })
 
     }
 
@@ -53,23 +59,17 @@ wo.on('open', function() {
     }, 1)
 
 })
-wo.on('openOnce', function() {
-    console.log('client nodejs[port:8080]: openOnce')
+wo.on('connClose', function(reason) {
+    console.log('client nodejs[port:8080]: connClose', reason)
 })
-wo.on('close', function() {
-    console.log('client nodejs[port:8080]: close')
+wo.on('error', function(msg) {
+    console.log('client nodejs[port:8080]: error', msg)
 })
-wo.on('error', function(err) {
-    console.log('client nodejs[port:8080]: error', err)
+wo.on('connReconnect', function() {
+    console.log('client nodejs[port:8080]: connReconnect')
 })
-wo.on('reconn', function() {
-    console.log('client nodejs[port:8080]: reconn')
-})
-wo.on('broadcast', function(data) {
-    console.log('client nodejs[port:8080]: broadcast', data)
-})
-wo.on('deliver', function(data) {
-    //console.log('client nodejs[port:8080]: deliver', data)
+wo.on('serverPush', function(data, ctx) {
+    //console.log('client nodejs[port:8080]: serverPush', ctx.mode, data)
 })
 wo.on('queueChange', function(topic, id, input, output, state) {
     //console.log('client nodejs[port:8080]: queueChange', topic, id, input, output, state)
@@ -95,6 +95,9 @@ wo.on('queueChange', function(topic, id, input, output, state) {
             })
             .then(function(msg) {
                 console.log('delQueueByIDs', msg)
+            })
+            .catch(function(err) {
+                console.log('client nodejs[port:8080]: delQueueByIDs failed', err)
             })
 
     }

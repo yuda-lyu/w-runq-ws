@@ -1,12 +1,17 @@
-//主題不借用伺服器之事件命名空間: 任何非空字串(含error、execute、clientChange、__proto__等)皆只是一般主題
+//主題不借用伺服器之事件命名空間: 任何非空字串(含error、execute、connChange、clientPush、__proto__等)皆只是一般主題
 //規格出處: sgud/rule/rulebook.md R1(任何字串皆只是一般主題,不影響伺服器之事件;登記表用Map)
 import assert from 'assert'
 import { importServer } from './tools/fakeDbHook.mjs'
 import { startServer } from './tools/serverHarness.mjs'
 
 
-//伺服器本身之事件名稱(w-converws之公開事件與其內部使用者), 及一般物件原型上之名稱
-let EVENT_NAMES = ['error', 'execute', 'open', 'clientChange', 'broadcast', 'deliver', 'triggerBroadcast']
+//伺服器本身之事件名稱、用戶端之事件名稱、本套件之queueChange與1.x之舊事件名, 及一般物件原型上之名稱
+let SERVER_EVENTS = ['error', 'execute', 'connChange', 'clientPush']
+let CLIENT_EVENTS = ['serverPush', 'connOpen', 'connClose', 'connReconnect', 'queueChange']
+let OLD_EVENTS = ['open', 'clientChange', 'broadcast', 'deliver', 'triggerBroadcast']
+let EVENT_NAMES = [...SERVER_EVENTS, ...CLIENT_EVENTS, ...OLD_EVENTS]
+//QUIET_EVENTS, 本測試中不會有合法觸發者之事件(任何觸發即為主題借用了事件命名空間)
+let QUIET_EVENTS = ['clientPush', ...CLIENT_EVENTS, ...OLD_EVENTS]
 let PROTO_NAMES = ['__proto__', 'constructor', 'toString', 'hasOwnProperty', 'valueOf', 'prototype']
 
 //用戶端會送出之函數名稱, 供辨識execute事件之第一個引數是否為真正之函數名稱
@@ -24,9 +29,10 @@ describe('api-topic-namespace', function() {
         let WRunqwsServer = await importServer()
         h = await startServer(WRunqwsServer, { mongoCl: 'topic-namespace' })
 
-        //spy, 於伺服器之同名事件上掛監聽, 記錄每次被觸發之引數(open、broadcast、deliver、triggerBroadcast本測試不會有合法之觸發者)
-        spy = { open: [], broadcast: [], deliver: [], triggerBroadcast: [], clientChange: [], execute: [] }
-        for (let name of Object.keys(spy)) {
+        //spy, 於伺服器之同名事件上掛監聽, 記錄每次被觸發之引數
+        spy = {}
+        for (let name of ['execute', 'connChange', ...QUIET_EVENTS]) {
+            spy[name] = []
             h.wcs.on(name, (...args) => {
                 spy[name].push(args)
             })
@@ -38,15 +44,14 @@ describe('api-topic-namespace', function() {
     })
 
 
-    //assertServerEventsUntouched, 伺服器之事件未被主題觸發: 無偽造之error、execute、clientChange、deliver、broadcast、triggerBroadcast
+    //assertServerEventsUntouched, 伺服器之事件未被主題觸發: 無偽造之error、execute、connChange與其他事件
     let assertServerEventsUntouched = (label) => {
         assert.ok(h.errors.every((e) => !(e && typeof e === 'object' && ('topic' in e || 'input' in e))), `${label}: error事件不得收到佇列資料`)
         assert.ok(spy.execute.every((a) => FUNC_NAMES.includes(a[0])), `${label}: execute事件之func必為函數名稱,不得為佇列資料`)
-        assert.ok(spy.clientChange.every((a) => Array.isArray(a[0])), `${label}: clientChange事件之引數必為連線陣列,不得為佇列資料`)
-        assert.strictEqual(spy.open.length, 0, `${label}: open事件不得被觸發`)
-        assert.strictEqual(spy.broadcast.length, 0, `${label}: broadcast事件不得被觸發`)
-        assert.strictEqual(spy.deliver.length, 0, `${label}: deliver事件不得被觸發`)
-        assert.strictEqual(spy.triggerBroadcast.length, 0, `${label}: triggerBroadcast事件不得被觸發`)
+        assert.ok(spy.connChange.every((a) => Array.isArray(a[0]) && a[0].every((id) => typeof id === 'string')), `${label}: connChange事件之引數必為連線id陣列,不得為佇列資料`)
+        for (let name of QUIET_EVENTS) {
+            assert.strictEqual(spy[name].length, 0, `${label}: ${name}事件不得被觸發`)
+        }
     }
 
 
@@ -71,7 +76,7 @@ describe('api-topic-namespace', function() {
             assert.strictEqual(ds.length, 1, '訂閱者須收到一筆')
             assert.strictEqual(ds[0].input, SENT)
             assert.strictEqual(ds[0].state, 'ready')
-            assert.strictEqual(A.deliveries.filter((d) => d === null || typeof d !== 'object' || !('topic' in d)).length, 0, '訂閱者不得收到非佇列資料(如execute之函數名稱、clientChange之連線陣列)')
+            assert.strictEqual(A.deliveries.filter((d) => d === null || typeof d !== 'object' || !('topic' in d)).length, 0, '訂閱者不得收到非佇列資料(如execute之函數名稱、connChange之連線id陣列)')
 
             //modify, 由改佇列觸發派送
             let id = ds[0].id
@@ -79,10 +84,10 @@ describe('api-topic-namespace', function() {
             await h.flush(C, [A, B])
             assert.strictEqual(A.deliveries.filter((d) => d && d.topic === name).length, 2)
 
-            //非訂閱者與所有連線皆未收到廣播類資料
+            //非訂閱者未收到, 且所有連線皆未收到廣播類資料
             assert.strictEqual(B.deliveries.filter((d) => d && d.topic === name).length, 0)
             for (let c of [A, B, C]) {
-                assert.strictEqual(c.broadcasts.length, 0, 'triggerBroadcast不得由主題觸發而廣播')
+                assert.strictEqual(c.broadcasts.length, 0, '主題不得觸發廣播')
             }
 
             //unsubscribe, 退訂不得移除伺服器自己之監聽
@@ -103,7 +108,7 @@ describe('api-topic-namespace', function() {
     }
 
 
-    it('單獨退訂topic為execute、error、clientChange(從未訂閱)不得移除伺服器自己之監聽,伺服器仍可服務其他連線', async function() {
+    it('單獨退訂topic為execute、error、connChange(從未訂閱)不得移除伺服器自己之監聽,伺服器仍可服務其他連線', async function() {
         let A = await h.connect()
         let C = await h.connect()
         let counts0 = EVENT_NAMES.map((n) => h.wcs.listenerCount(n))
@@ -131,9 +136,9 @@ describe('api-topic-namespace', function() {
         assert.deepStrictEqual(A.deliveries.filter((d) => !(d && d.input === 'flush')), [])
     })
 
-    it('訂閱clientChange者不會收到連線上下線之內部資料', async function() {
+    it('訂閱connChange者不會收到連線上下線之內部資料', async function() {
         let A = await h.connect()
-        await A.exec('subTopic', { topic: 'clientChange' })
+        await A.exec('subTopic', { topic: 'connChange' })
         A.deliveries.length = 0
 
         let X = await h.connect()

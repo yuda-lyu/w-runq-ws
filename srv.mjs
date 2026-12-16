@@ -8,50 +8,43 @@ let opt = {
     mongoDb: 'wqws',
     mongoCl: 'queues',
     port: 8080,
-    authenticate: async function(token) {
-        //使用token驗證使用者身份
-        return new Promise(function(resolve, reject) {
-            setTimeout(function() {
-                resolve(true)
-            }, 1000)
-        })
+    //host: '0.0.0.0', //預設只綁定127.0.0.1(只接受本機連線), 需對外服務者明給
+    verifyConn: function({ apiType, authorization }) {
+        //使用authorization驗證使用者身份, 此處僅示範, 須嚴格回傳true才放行
+        return authorization === 'Bearer demo-token'
     },
 }
 
 //new
 let wo = new WRunqwsServer(opt)
 
-wo.on('open', function() {
-    console.log(`Server running at: ws://localhost:${opt.port}`)
+wo.ready.then(function(ok) {
+    console.log(ok ? `Server running at: ws://127.0.0.1:${opt.port}` : 'Server failed to start')
 
-    // //broadcast
+    // //pushAll
     // let n = 0
     // setInterval(() => {
     //     n += 1
-    //     wo.broadcast(`server: broadcast: hi(${n})`)
+    //     wo.pushAll(`server: pushAll: hi(${n})`)
     // }, 1000)
 
 })
-wo.on('error', function(err) {
-    console.log(`Server[port:${opt.port}]: error`, err)
+wo.on('error', function(msg) {
+    console.log(`Server[port:${opt.port}]: error`, msg)
 })
-wo.on('clientChange', function(clients) {
-    console.log(`Server[port:${opt.port}]: now clients: ${clients.length}`)
+wo.on('connChange', function(clientIds) {
+    console.log(`Server[port:${opt.port}]: now clients: ${clientIds.length}`)
 })
-wo.on('execute', function(func, input, cb) {
-    console.log(`Server[port:${opt.port}]: execute`, func, input)
+wo.on('execute', function(func, input, pm, ctx) {
+    console.log(`Server[port:${opt.port}]: execute`, func, input, ctx.clientId)
 
     // if (func === 'add') {
-    //     let r = input.p1 + input.p2
-    //     cb(r)
+    //     pm.resolve(input.p1 + input.p2)
     // }
 
 })
-wo.on('broadcast', function(data) {
-    console.log(`Server[port:${opt.port}]: broadcast`, data)
-})
-wo.on('deliver', function(data) {
-    console.log(`Server[port:${opt.port}]: deliver`, data)
+wo.on('clientPush', function(data, ctx) {
+    console.log(`Server[port:${opt.port}]: clientPush`, ctx.mode, data)
 })
 
 let tc1p0=`

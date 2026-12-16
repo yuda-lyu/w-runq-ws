@@ -8,6 +8,8 @@ import path from 'path'
 
 let REAL = 'w-orm-mongodb/src/WOrmMongodb.mjs'
 let FAKE_URL = pathToFileURL(path.resolve(import.meta.dirname, 'fakeWorm.mjs')).href
+let REAL_WS = 'w-converws/src/WConverwsServer.mjs'
+let SPY_WS_URL = pathToFileURL(path.resolve(import.meta.dirname, 'spyConverwsServer.mjs')).href
 
 
 let installed = false
@@ -24,6 +26,9 @@ function install() {
             let p = context.parentURL
             if (specifier === REAL && typeof p === 'string' && p.indexOf('?fakedb=1') >= 0) {
                 return { url: FAKE_URL, shortCircuit: true }
+            }
+            if (specifier === REAL_WS && typeof p === 'string' && p.indexOf('&spyws=1') >= 0) {
+                return { url: SPY_WS_URL, shortCircuit: true }
             }
             return nextResolve(specifier, context)
         },
@@ -56,4 +61,12 @@ async function importServerReal() {
 }
 
 
-export { install, importServer, importServerReal, getServerSrc }
+//importServerSpy, 載入假資料庫版且傳輸層換為記錄設定之假物件(見spyConverwsServer.mjs)之伺服端
+async function importServerSpy() {
+    install()
+    let m = await import(pathToFileURL(getServerSrc()).href + '?fakedb=1&spyws=1')
+    return m.default
+}
+
+
+export { install, importServer, importServerReal, importServerSpy, getServerSrc }

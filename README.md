@@ -19,15 +19,15 @@ An operator for websocket in nodejs and browser.
 - 不適用:只需 WebSocket 呼叫與廣播,請用 `w-converws`
 - 不適用:需獨占分派(同主題之各訂閱者皆會收到),或需逾時重派(`timeExp` 等欄位只儲存、不執行)
 - 不適用:需離線補送(消費者訂閱前推入之任務只存資料庫,不會自動送達,須以 `getQueueByTopic` 等自行取回)
-- 不適用:需要身分驗證之場景(目前版本之 `opt.authenticate` 不會被呼叫,勿對不可信網路開放)
+- 不適用:需要依主題或操作分別授權之場景(`opt.verifyConn` 只判定連線與請求之身分,通過者可呼叫全部佇列函數、訂閱任意主題;未給 `verifyConn` 時全部放行,勿對不可信網路開放)
 
 ## API 一覽
 <!-- wpt:api:start -->
 
 | 名稱 | 參數 | 說明 |
 | --- | --- | --- |
-| WRunqwsClient | [opt], [opt.url], [opt.token] | 建立WebSocket使用者(Node.js與Browser)端物件 |
-| WRunqwsServer | [opt], [opt.url], [opt.db], [opt.cl], [opt.port], opt.authenticate | 建立WebSocket伺服器 |
+| WRunqwsClient | [opt], [opt.url], [opt.getToken], [opt.takeNumLimit] | 建立WebSocket使用者(Node.js與Browser)端物件 |
+| WRunqwsServer | [opt], [opt.mongoUrl], [opt.mongoDb], [opt.mongoCl], [opt.port], [opt.host], [opt.verifyConn] | 建立任務佇列伺服器(以w-converws之WebSocket傳輸, 以MongoDB保存) |
 
 <!-- wpt:api:end -->
 
@@ -53,49 +53,43 @@ let opt = {
     mongoDb: 'wqws',
     mongoCl: 'queues',
     port: 8080,
-    authenticate: async function(token) {
-        return new Promise(function(resolve, reject) {
-            setTimeout(function() {
-                resolve(true)
-            }, 1000)
-        })
+    //host: '0.0.0.0', //預設只綁定127.0.0.1(只接受本機連線), 需對外服務者明給
+    verifyConn: function({ apiType, authorization }) {
+        //使用authorization驗證使用者身份, 此處僅示範, 須嚴格回傳true才放行
+        return authorization === 'Bearer demo-token'
     },
 }
 
 //new
 let wo = new WRunqwsServer(opt)
 
-wo.on('open', function() {
-    console.log(`Server running at: ws://localhost:${opt.port}`)
+wo.ready.then(function(ok) {
+    console.log(ok ? `Server running at: ws://127.0.0.1:${opt.port}` : 'Server failed to start')
 
-    // //broadcast
+    // //pushAll
     // let n = 0
     // setInterval(() => {
     //     n += 1
-    //     wo.broadcast(`server: broadcast: hi(${n})`)
+    //     wo.pushAll(`server: pushAll: hi(${n})`)
     // }, 1000)
 
 })
-wo.on('error', function(err) {
-    console.log(`Server[port:${opt.port}]: error`, err)
+wo.on('error', function(msg) {
+    console.log(`Server[port:${opt.port}]: error`, msg)
 })
-wo.on('clientChange', function(clients) {
-    console.log(`Server[port:${opt.port}]: now clients: ${clients.length}`)
+wo.on('connChange', function(clientIds) {
+    console.log(`Server[port:${opt.port}]: now clients: ${clientIds.length}`)
 })
-wo.on('execute', function(func, input, cb) {
-    console.log(`Server[port:${opt.port}]: execute`, func, input)
+wo.on('execute', function(func, input, pm, ctx) {
+    console.log(`Server[port:${opt.port}]: execute`, func, input, ctx.clientId)
 
     // if (func === 'add') {
-    //     let r = input.p1 + input.p2
-    //     cb(r)
+    //     pm.resolve(input.p1 + input.p2)
     // }
 
 })
-wo.on('broadcast', function(data) {
-    console.log(`Server[port:${opt.port}]: broadcast`, data)
-})
-wo.on('deliver', function(data) {
-    console.log(`Server[port:${opt.port}]: deliver`, data)
+wo.on('clientPush', function(data, ctx) {
+    console.log(`Server[port:${opt.port}]: clientPush`, ctx.mode, data)
 })
 ```
 
@@ -107,8 +101,8 @@ wo.on('deliver', function(data) {
 import WRunqwsClient from 'w-runqws/dist/w-runqws-client.umd.js'
 
 let opt = {
-    url: 'ws://localhost:8080',
-    token: '*',
+    url: 'ws://127.0.0.1:8080',
+    getToken: () => 'demo-token', //伺服器以verifyConn驗證身分時給
     takeNumLimit: 1, //0 for non-blocking, 1~n for blocking and need to call cb() in queueChange
 }
 
@@ -117,8 +111,8 @@ let missionTopic = 'parser|texts'
 //new
 let wo = new WRunqwsClient(opt)
 
-wo.on('open', function() {
-    console.log('client nodejs[port:8080]: open')
+wo.on('connOpen', function() {
+    console.log('client nodejs[port:8080]: connOpen')
 
     // //delQueueByTopic
     // wo.delQueueByTopic(missionTopic)
@@ -126,27 +120,24 @@ wo.on('open', function() {
     //         console.log('delQueueByTopic', msg)
     //     })
 
-    //subTopic
+    //subTopic, 重連後為新連線, 故於每次connOpen訂閱
     wo.subTopic(missionTopic)
+        .catch(function(err) {
+            console.log('client nodejs[port:8080]: subTopic failed', err)
+        })
 
 })
-wo.on('openOnce', function() {
-    console.log('client nodejs[port:8080]: openOnce')
+wo.on('connClose', function(reason) {
+    console.log('client nodejs[port:8080]: connClose', reason)
 })
-wo.on('close', function() {
-    console.log('client nodejs[port:8080]: close')
+wo.on('error', function(msg) {
+    console.log('client nodejs[port:8080]: error', msg)
 })
-wo.on('error', function(err) {
-    console.log('client nodejs[port:8080]: error', err)
+wo.on('connReconnect', function() {
+    console.log('client nodejs[port:8080]: connReconnect')
 })
-wo.on('reconn', function() {
-    console.log('client nodejs[port:8080]: reconn')
-})
-wo.on('broadcast', function(data) {
-    console.log('client nodejs[port:8080]: broadcast', data)
-})
-wo.on('deliver', function(data) {
-    //console.log('client nodejs[port:8080]: deliver', data)
+wo.on('serverPush', function(data, ctx) {
+    //console.log('client nodejs[port:8080]: serverPush', ctx.mode, data)
 })
 wo.on('queueChange', function(topic, id, input, output, state, cb) {
     //console.log('client nodejs[port:8080]: queueChange', topic, id, input, output, state, cb)
@@ -165,6 +156,9 @@ wo.on('queueChange', function(topic, id, input, output, state, cb) {
 
             //modifyQueue
             wo.modifyQueue(topic, id, input, output, state)
+                .catch(function(err) {
+                    console.log('client nodejs[port:8080]: modifyQueue failed', err)
+                })
 
             //cb
             console.log('queueChange done', input, output, state)
@@ -259,8 +253,8 @@ wo.on('queueChange', function(topic, id, input, output, state, cb) {
 import WRunqwsClient from 'w-runqws/dist/w-runqws-client.umd.js'
 
 let opt = {
-    url: 'ws://localhost:8080',
-    token: '*',
+    url: 'ws://127.0.0.1:8080',
+    getToken: () => 'demo-token', //伺服器以verifyConn驗證身分時給
     //takeNumLimit: 0, //no restrictions required for producer
 }
 
@@ -269,11 +263,14 @@ let missionTopic = 'parser|texts'
 //new
 let wo = new WRunqwsClient(opt)
 
-wo.on('open', function() {
-    console.log('client nodejs[port:8080]: open')
+wo.on('connOpen', function() {
+    console.log('client nodejs[port:8080]: connOpen')
 
     //subTopic
     wo.subTopic(missionTopic)
+        .catch(function(err) {
+            console.log('client nodejs[port:8080]: subTopic failed', err)
+        })
 
     function addMission(n) {
 
@@ -285,6 +282,9 @@ wo.on('open', function() {
 
         //pushQueue
         wo.pushQueue(missionTopic, input, option)
+            .catch(function(err) {
+                console.log('client nodejs[port:8080]: pushQueue failed', err)
+            })
 
     }
 
@@ -299,23 +299,17 @@ wo.on('open', function() {
     }, 20)
 
 })
-wo.on('openOnce', function() {
-    console.log('client nodejs[port:8080]: openOnce')
+wo.on('connClose', function(reason) {
+    console.log('client nodejs[port:8080]: connClose', reason)
 })
-wo.on('close', function() {
-    console.log('client nodejs[port:8080]: close')
+wo.on('error', function(msg) {
+    console.log('client nodejs[port:8080]: error', msg)
 })
-wo.on('error', function(err) {
-    console.log('client nodejs[port:8080]: error', err)
+wo.on('connReconnect', function() {
+    console.log('client nodejs[port:8080]: connReconnect')
 })
-wo.on('reconn', function() {
-    console.log('client nodejs[port:8080]: reconn')
-})
-wo.on('broadcast', function(data) {
-    console.log('client nodejs[port:8080]: broadcast', data)
-})
-wo.on('deliver', function(data) {
-    //console.log('client nodejs[port:8080]: deliver', data)
+wo.on('serverPush', function(data, ctx) {
+    //console.log('client nodejs[port:8080]: serverPush', ctx.mode, data)
 })
 wo.on('queueChange', function(topic, id, input, output, state) {
     //console.log('client nodejs[port:8080]: queueChange', topic, id, input, output, state)
@@ -346,8 +340,8 @@ Add script for w-runqws-client.
 `Consumer` gets missions from `Producer`, and handles each queue.
 ```alias
 let opt = {
-    url: 'ws://localhost:8080',
-    token: '*',
+    url: 'ws://127.0.0.1:8080',
+    getToken: function() { return 'demo-token' }, //伺服器以verifyConn驗證身分時給
     takeNumLimit: 1, //0 for non-blocking, 1~n for blocking and need to call cb() in queueChange
 }
 
@@ -357,8 +351,8 @@ let missionTopic = 'parser|texts'
 let WRunqwsClient = window['w-runqws-client']
 let wo = new WRunqwsClient(opt)
 
-wo.on('open', function() {
-    console.log('client web: open')
+wo.on('connOpen', function() {
+    console.log('client web: connOpen')
 
     // //delQueueByTopic
     // wo.delQueueByTopic(missionTopic)
@@ -366,27 +360,24 @@ wo.on('open', function() {
     //         console.log('delQueueByTopic', msg)
     //     })
 
-    //subTopic
+    //subTopic, 重連後為新連線, 故於每次connOpen訂閱
     wo.subTopic(missionTopic)
+        .catch(function(err) {
+            console.log('client web: subTopic failed', err)
+        })
 
 })
-wo.on('openOnce', function() {
-    console.log('client web: openOnce')
+wo.on('connClose', function(reason) {
+    console.log('client web: connClose', reason)
 })
-wo.on('close', function() {
-    console.log('client web: close')
+wo.on('error', function(msg) {
+    console.log('client web: error', msg)
 })
-wo.on('error', function(err) {
-    console.log('client web: error', err)
+wo.on('connReconnect', function() {
+    console.log('client web: connReconnect')
 })
-wo.on('reconn', function() {
-    console.log('client web: reconn')
-})
-wo.on('broadcast', function(data) {
-    console.log('client web: broadcast', data)
-})
-wo.on('deliver', function(data) {
-    //console.log('client web: deliver', data)
+wo.on('serverPush', function(data, ctx) {
+    //console.log('client web: serverPush', ctx.mode, data)
 })
 wo.on('queueChange', function(topic, id, input, output, state, cb) {
     //console.log('client web: queueChange', topic, id, input, output, state, cb)
@@ -405,6 +396,9 @@ wo.on('queueChange', function(topic, id, input, output, state, cb) {
 
             //modifyQueue
             wo.modifyQueue(topic, id, input, output, state)
+                .catch(function(err) {
+                    console.log('client web: modifyQueue failed', err)
+                })
 
             //cb
             console.log('queueChange done', input, output, state)
@@ -497,8 +491,8 @@ wo.on('queueChange', function(topic, id, input, output, state, cb) {
 `Producer` sends missions to `Consumer`.
 ```alias
 let opt = {
-    url: 'ws://localhost:8080',
-    token: '*',
+    url: 'ws://127.0.0.1:8080',
+    getToken: function() { return 'demo-token' }, //伺服器以verifyConn驗證身分時給
     //takeNumLimit: 0, //no restrictions required for producer
 }
 
@@ -508,11 +502,14 @@ let missionTopic = 'parser|texts'
 let WRunqwsClient = window['w-runqws-client']
 let wo = new WRunqwsClient(opt)
 
-wo.on('open', function() {
-    console.log('client web: open')
+wo.on('connOpen', function() {
+    console.log('client web: connOpen')
 
     //subTopic
     wo.subTopic(missionTopic)
+        .catch(function(err) {
+            console.log('client web: subTopic failed', err)
+        })
 
     function addMission(n) {
 
@@ -524,6 +521,9 @@ wo.on('open', function() {
 
         //pushQueue
         wo.pushQueue(missionTopic, input, option)
+            .catch(function(err) {
+                console.log('client web: pushQueue failed', err)
+            })
 
     }
 
@@ -538,23 +538,17 @@ wo.on('open', function() {
     }, 20)
 
 })
-wo.on('openOnce', function() {
-    console.log('client web: openOnce')
+wo.on('connClose', function(reason) {
+    console.log('client web: connClose', reason)
 })
-wo.on('close', function() {
-    console.log('client web: close')
+wo.on('error', function(msg) {
+    console.log('client web: error', msg)
 })
-wo.on('error', function(err) {
-    console.log('client web: error', err)
+wo.on('connReconnect', function() {
+    console.log('client web: connReconnect')
 })
-wo.on('reconn', function() {
-    console.log('client web: reconn')
-})
-wo.on('broadcast', function(data) {
-    console.log('client web: broadcast', data)
-})
-wo.on('deliver', function(data) {
-    //console.log('client web: deliver', data)
+wo.on('serverPush', function(data, ctx) {
+    //console.log('client web: serverPush', ctx.mode, data)
 })
 wo.on('queueChange', function(topic, id, input, output, state) {
     //console.log('client web: queueChange', topic, id, input, output, state)
@@ -562,26 +556,41 @@ wo.on('queueChange', function(topic, id, input, output, state) {
 ```
 
 ## 用法
-前置條件:本機已啟動 MongoDB(`mongodb://127.0.0.1:27017`)。`import 'w-runqws'` 之預設匯出為伺服端,用戶端請以 `w-runqws/dist/w-runqws-client.umd.js` 匯入。伺服端與用戶端未提供關閉方法,範例以 `process.exit` 結束。
+前置條件:本機已啟動 MongoDB(`mongodb://127.0.0.1:27017`)。`import 'w-runqws'` 之預設匯出為伺服端,用戶端請以 `w-runqws/dist/w-runqws-client.umd.js` 匯入。結束時以用戶端之 `close()` 與伺服端之 `stop()` 關閉。
 
 ```alias
 import WRunqwsServer from 'w-runqws'
 import WRunqwsClient from 'w-runqws/dist/w-runqws-client.umd.js'
 
 let port = 18763
-let url = `ws://localhost:${port}`
+let url = `ws://127.0.0.1:${port}`
 let topic = 'example|texts'
+let token = 'demo-token'
 
-new WRunqwsServer({ mongoUrl: 'mongodb://127.0.0.1:27017', mongoDb: 'wqws_example', mongoCl: 'queues', port })
+let wos = new WRunqwsServer({
+    mongoUrl: 'mongodb://127.0.0.1:27017',
+    mongoDb: 'wqws_example',
+    mongoCl: 'queues',
+    port,
+    verifyConn: ({ authorization }) => authorization === `Bearer ${token}`,
+})
+if (!await wos.ready) {
+    console.log('server failed to start')
+    process.exit(1)
+}
 
-let opened = (wo) => new Promise((resolve) => wo.on('openOnce', resolve))
+let opened = (wo) => new Promise((resolve, reject) => {
+    wo.once('connOpen', resolve)
+    wo.once('connClose', reject)
+})
 
 //消費者
-let cm = new WRunqwsClient({ url, takeNumLimit: 1 })
+let cm = new WRunqwsClient({ url, getToken: () => token, takeNumLimit: 1 })
 let pmDone = new Promise((resolve) => {
     cm.on('queueChange', (t, id, input, output, state, cb) => {
         if (state === 'ready') {
             cm.modifyQueue(t, id, input, `done(${input})`, 'finish')
+                .catch((err) => console.log('modifyQueue failed', err))
         }
         else if (state === 'finish') {
             resolve({ input, output, state })
@@ -591,7 +600,7 @@ let pmDone = new Promise((resolve) => {
 })
 
 //生產者
-let pd = new WRunqwsClient({ url })
+let pd = new WRunqwsClient({ url, getToken: () => token })
 
 await Promise.all([opened(cm), opened(pd)])
 await cm.subTopic(topic)
@@ -604,21 +613,79 @@ console.log(await pmDone)
 // => { input: '#1', output: 'done(#1)', state: 'finish' }
 
 await pd.delQueueByTopic(topic)
-process.exit(0)
+await cm.close()
+await pd.close()
+await wos.stop()
 ```
 
 ## 主題訂閱與派送
-- **登記單位**:伺服端以套件自有之登記表記錄訂閱,單位為「連線 × 主題」,不借用伺服端(`w-converws`)之事件命名空間;主題可為任意非空字串(含 `error`、`execute`、`__proto__`、`constructor` 等),皆只是一般主題,不會觸發或移除伺服端之事件監聽.
+- **登記單位**:伺服端以套件自有之登記表記錄訂閱,單位為「連線(`clientId`)× 主題」,不借用傳輸物件之事件命名空間;主題可為任意非空字串(含 `error`、`execute`、`connChange`、`clientPush`、`__proto__`、`constructor` 等),皆只是一般主題,不會觸發或移除伺服端之事件監聽.
 - **主題條件**:`subTopic`、`unsubTopic`、`pushQueue`、`modifyQueue`、`delQueueByTopic` 之 `topic` 須為非空字串,否則回傳 `{ err: 'invalid topic: must be a non-empty string' }`,不寫入、不登記,訊息不回顯傳入之值.
 - **`subTopic`**:同一連線對同一主題重複訂閱為冪等(只登記一次,派送時只收到一份).
 - **`unsubTopic`**:只移除該連線自己之登記,不影響同主題之其他連線;取消未訂閱之主題視為成功(`'success'`).
-- **連線關閉**:該連線之全部登記於關閉後移除(依 `w-converws` 之 `clientChange` 事件,約 1 毫秒內;此期間內對已關閉連線之送出會被底層略過);重新連線後須再次 `subTopic`(用戶端不會自動重訂,請於 `open` 事件內訂閱).
-- **派送時機**:`pushQueue`、`modifyQueue` 寫入資料庫成功後,才對訂閱該主題之每個連線派送 `deliver`(內容 `{ topic, id, input, output, state }`);收件者於派送開始時決定;寫入失敗則不派送,回傳 `{ err }`.
-- **失敗隔離**:單一連線派送失敗(傳送時拋錯)不影響其他連線,也不改變回傳值(已寫入即回 `'success'`);失敗以伺服端之 `error` 事件回報 `{ msg: 'can not deliver queue', err }`,其中 `err` 只含錯誤之安全摘要(如 `errType`),不含任務內容.
+- **連線關閉**:該連線之全部登記隨即移除(伺服端之 `connChange` 事件);用戶端重連後為新連線,須再次 `subTopic`(用戶端不會自動重訂,請於 `connOpen` 事件內訂閱).
+- **派送時機**:`pushQueue`、`modifyQueue` 寫入資料庫成功後,才對訂閱該主題之每條連線以 `pushTo` 送出佇列資料 `{ topic, id, input, output, state }`,用戶端由 `serverPush` 事件(`ctx.mode` 為 `'deliver'`)收到並依序交給 `queueChange`;收件者於派送開始時決定;寫入失敗則不派送,回傳 `{ err }`.
+- **派送不丟棄**:傳輸層因容量上限暫拒時——某連線尚未完成之外送數達上限(`'server busy'`,`opt.maxInflightPerConn`,預設 64),或用戶端同時組裝中之大筆資料數達上限,或其位元組合計超過用戶端 `opt.maxPendingBytesPerConn`(`'too many pending'`,用戶端 `opt.maxPendingPerConn` 預設 16、`opt.maxPendingBytesPerConn` 預設 100 MiB)——該連線之佇列資料依序暫存並重送(間隔自 20 毫秒逐次加倍,至多 1 秒).暫存量無上限(消費端長期收不下時記憶體隨之增加);連線中斷後,暫存者各以一筆 `error` 回報後捨棄.`'server busy'` 另有一因:伺服端全部連線組裝中之位元組合計超過伺服端 `opt.maxPendingBytesTotal`(預設 400 MiB)時拒收用戶端上傳之呼叫,該呼叫直接 reject(未寫入),不屬上述重送範圍.
+- **失敗隔離**:單一連線送出失敗(斷線、逾時、超過訊息上限等)不影響其他連線,也不改變回傳值(已寫入即回 `'success'`);失敗以伺服端之 `error` 事件回報 `{ msg: 'can not deliver queue', err }`,其中 `err` 只含錯誤類型與代碼之安全摘要,不含任務內容.
+- **訂閱數**:每條連線可訂閱之主題數無上限(隨連線關閉釋放).
 
-- **限制**:登記以各連線之 `sendData` 函式之同一性辨識連線(取自 `w-converws` 交給執行監聽者之參數與 `clientChange` 之連線陣列),不支援於伺服端程式內改寫連線物件之 `sendData` 或原地改動 `clientChange` 所帶之連線陣列;每條連線可訂閱之主題數無上限(隨連線關閉釋放).
+## 身分驗證與對外服務
+- 伺服端預設只綁定 `127.0.0.1`(只接受本機連線);需其他主機連入者明給 `opt.host`(如 `'0.0.0.0'`).
+- 未給 `opt.verifyConn` 時全部放行.給了則於連線握手與每則請求以 `({ apiType, authorization, query, headers, address })` 呼叫,回傳(或 resolve)嚴格等於 `true` 才放行.
+- 用戶端以 `opt.getToken` 給權杖(送出 `authorization: 'Bearer <token>'`,前綴可由 `opt.tokenType` 改);握手被拒(`'permission denied'`)後用戶端永久關閉,換權杖後須另建用戶端.
+- 傳輸層之其他選項(`heartbeatMs`、`chunkBytes`、`maxMessageBytes`、`maxInflightPerConn` 等)照 [`w-converws`](https://github.com/yuda-lyu/w-converws) 之說明,伺服端與用戶端建構時直接給.
+
+## 呼叫之失敗與上限
+- 用戶端各佇列函數:傳輸層失敗時 reject 固定詞彙字串(`'disconnected'`、`'disconnected by server'`、`'closed'`、`'timeout'`、`'permission denied'`、`'message too large'`、`'too many pending'` 等),請處理;伺服端之處理結果(含 `{ err }`)仍以 resolve 回傳.
+- 用戶端各佇列函數同時送出至多 16 筆,超出者依呼叫順序等候,不會因呼叫數多而遭拒;等候中者之逾時(`opt.timeout`)自實際送出起算.伺服端若調低 `maxInflightPerConn`,須不小於 32,否則併發呼叫可能得 `'too many pending'`.同一連線同時傳送中之大筆輸入合計超過伺服端 `maxPendingBytesPerConn`(預設 100 MiB)者,超出之呼叫亦 reject `'too many pending'`(未寫入);需併發傳送大筆者,伺服端調高該值.
+- 自行掛 `execute` 監聽提供之函數,須以 `pm.resolve` 或 `pm.reject` 落定.未落定之請求(含無人處理之函數名)占用該連線一個請求名額直到連線關閉,呼叫端逾時(`opt.timeout`,預設 300000 毫秒)後 reject `'timeout'`.
+- 伺服端 `error` 事件之值有兩種:傳輸層者為固定詞彙字串;本套件之派送失敗為物件 `{ msg: 'can not deliver queue', err }`.
+- 到達次序:單筆超過約 2 MiB 之資料分片傳送時,其後之小筆可能先到(上行與派送皆然);經暫拒而重送之大筆亦可能晚於其後已送出者.次序有意義者請依前一筆之回覆或內容自行判定.
 
 ## Breaking changes
+
+### 本版:改接 `w-converws` 新版傳輸(協定2)
+伺服端與用戶端須同時升級:新舊版之線上格式不互通.
+
+| 原寫法 | 本版 |
+|---|---|
+| `opt.authenticate`(實際未被呼叫) | `opt.verifyConn`(嚴格回傳 `true` 才放行) |
+| 伺服端綁定全部介面 | `opt.host` 預設 `'127.0.0.1'`;對外服務須明給 |
+| `opt.port: 0`(視為未給,取 8080) | `0` 為系統配發(實際之埠見 `funLog` 之 `'listening'`) |
+| `opt.strSplitLength`、`opt.maxPending`、`opt.maxPayload` | 給了即建構時拋錯(改用 `chunkBytes`、`maxPendingPerConn`) |
+| `opt.maxMessageBytes` 以字串長度計 | 以位元組計,須不小於 `chunkBytes`(預設 512 KiB),否則視為未給而取預設 100 MiB |
+| `opt.funLog` 收 `(msg, { fn, reason, key })` | 收 `(label, safe, detail)` |
+| 伺服端事件 `open` | `await wo.ready`(`true` 為已監聽) |
+| 伺服端事件 `clientChange(clients)` | `connChange(clientIds)` |
+| `execute(func, input, callback)`,`callback(r)` | `execute(func, input, pm, ctx)`,`pm.resolve(r)` |
+| 伺服端事件 `broadcast`、`deliver` | `clientPush(data, ctx)`,以 `ctx.mode` 區分 |
+| 伺服端方法 `broadcast(data)` | `pushAll(data)`;指定連線用 `pushTo(clientId, data)` |
+| (伺服端無停止方法) | `stop()` |
+| 用戶端 `opt.token` | 給了即建構時拋錯;改用 `opt.getToken` |
+| 用戶端實際連線之網址為 `opt.url` 後附 `/?token=*` | `opt.url` 原樣使用,權杖改於握手訊框送出;反向代理依路徑或查詢分派者請確認 |
+| 用戶端事件 `open`、`openOnce`、`close`、`reconn` | `connOpen`、`once('connOpen')`、`connClose(reason)`、`connReconnect` |
+| 用戶端事件 `broadcast`、`deliver` | `serverPush(data, ctx)`,以 `ctx.mode` 區分 |
+| 用戶端方法 `broadcast(data)`、`deliver(data)` | `push(data, null, { mode: 'broadcast' })`、`push(data)` |
+| 佇列函數於斷線時不落定 | reject 固定詞彙字串,須處理 |
+| `error` 事件為 `{ msg, err }` | 傳輸層者為固定詞彙字串 |
+
+#### Upgrade Notes
+於使用端專案根目錄以 bash 執行下列稽核指令,命中處依上表改寫.
+
+```
+# 已移除或改名之選項
+git grep -nE "authenticate|strSplitLength|maxPayload|maxPending *:"
+git grep -nE "(^|[^A-Za-z0-9_])token *[:,}]"
+# 已移除或改名之事件與方法
+git grep -nE "\.(on|once)\( *['\"](open|openOnce|close|reconn|clientChange|broadcast|deliver)['\"]"
+git grep -nE "\.(broadcast|deliver)\("
+# 以下逐處檢視: execute之callback改pm; error之值型別; 建構伺服器處之host與port; 佇列函數補catch
+git grep -nE "\.on\( *['\"](execute|error)['\"]"
+git grep -nE "new +WRunqwsServer\("
+git grep -nE "\.(pushQueue|modifyQueue|subTopic|unsubTopic|getQueueBy[A-Za-z]+|delQueueBy[A-Za-z]+)\("
+```
+
+### 先前版本
 - `topic` 不是非空字串時,上列五個方法由原先之「不檢查、照常處理」改為回傳 `{ err: 'invalid topic: must be a non-empty string' }`(空字串、數字、物件、`null`、`undefined` 等皆然;不寫入、不登記).
 - 主題名稱與伺服端事件同名(如 `error`、`execute`)時,原先會與伺服端自身之監聽共用事件而互相影響(取消訂閱會移除伺服端之監聽、推送之任務內容會轉送至 `error` 監聽);現已改為一般主題,不再影響伺服端事件.
 - 取消訂閱:原先各連線共用同一個派送函式之指標,取消訂閱時可能移除他連線之登記、保留自己之登記;現只移除自己之登記.

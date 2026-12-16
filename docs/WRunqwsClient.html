@@ -75,13 +75,16 @@
     
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>建立WebSocket使用者(Node.js與Browser)端物件</p>
-<p>Inherit: <a href="https://yuda-lyu.github.io/w-converws/WConverwsClient.html">WConverwsClient</a></p></li></ul></dd>
+<p>Inherit: <a href="https://yuda-lyu.github.io/w-converws/WConverwsClient.html">WConverwsClient</a></p>
+<p>伺服器以pushTo派送之佇列資料由'serverPush'事件(ctx.mode為'deliver')收到，本物件依序放入待處理列，以queueChange事件交給使用端；廣播(ctx.mode為'broadcast')不入列。
+各佇列操作函數回傳之Promise，於傳輸層失敗(斷線、逾時、驗證未過、伺服器忙碌等)時reject固定詞彙字串；伺服端處理結果(含{ err })仍以resolve回傳。
+各佇列操作函數同時送出至多16筆(尚未回覆者)，超出者依呼叫順序等候，故大量併發呼叫不會超過伺服器每連線之請求名額(opt.maxInflightPerConn，預設64；伺服器調低時須不小於32)；傳輸層之閒置逾時自實際送出起算。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line112">line 112</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line123">line 123</a>
     </li></ul></dd>
     
 
@@ -135,7 +138,7 @@
 
     <h5 class="h5-examples">Example</h5>
     
-    <pre class="prettyprint"><code>import WRunqwsClient from 'w-runqws/dist/w-runqws-client.umd.js'let opt = {    url: 'ws://localhost:8080',    token: '*',}let missionTopic = 'parser|texts'//newlet wo = new WRunqwsClient(opt)wo.on('open', function() {    console.log('client nodejs[port:8080]: open')    // //delQueueByTopic    // wo.delQueueByTopic(missionTopic)    //     .then(function(msg) {    //         console.log('delQueueByTopic', msg)    //     })    //subTopic    wo.subTopic(missionTopic)    function addMission(n) {        //input        let input = '#' + n        //option        let option = {}        //pushQueue        wo.pushQueue(missionTopic, input, option)    }    //mission    let n = 0    let t = setInterval(function() {        n += 1        addMission(n)        if (n === 10) {            clearInterval(t)        }    }, 50)})wo.on('openOnce', function() {    console.log('client nodejs[port:8080]: openOnce')})wo.on('close', function() {    console.log('client nodejs[port:8080]: close')})wo.on('error', function(err) {    console.log('client nodejs[port:8080]: error', err)})wo.on('reconn', function() {    console.log('client nodejs[port:8080]: reconn')})wo.on('broadcast', function(data) {    console.log('client nodejs[port:8080]: broadcast', data)})wo.on('deliver', function(data) {    //console.log('client nodejs[port:8080]: deliver', data)})wo.on('queueChange', function(topic, id, input, output, state) {    //console.log('client nodejs[port:8080]: queueChange', topic, id, input, output, state)    console.log('queueChange', input, output, state)    //ready queue    if (topic === missionTopic &amp;&amp; state === 'ready') {        setTimeout(function() {            //output            output = 'done(' + input.replace('#', '') + ')'            //state            state = 'finish'            //modifyQueue            wo.modifyQueue(topic, id, input, output, state)        }, 1000)    }})</code></pre>
+    <pre class="prettyprint"><code>import WRunqwsClient from 'w-runqws/dist/w-runqws-client.umd.js'let opt = {    url: 'ws://localhost:8080',    //getToken: () => 'my-token', //伺服器以verifyConn驗證身分時給}let missionTopic = 'parser|texts'//newlet wo = new WRunqwsClient(opt)wo.on('connOpen', function() {    console.log('client nodejs[port:8080]: connOpen')    // //delQueueByTopic    // wo.delQueueByTopic(missionTopic)    //     .then(function(msg) {    //         console.log('delQueueByTopic', msg)    //     })    //subTopic    wo.subTopic(missionTopic)    function addMission(n) {        //input        let input = '#' + n        //option        let option = {}        //pushQueue        wo.pushQueue(missionTopic, input, option)    }    //mission    let n = 0    let t = setInterval(function() {        n += 1        addMission(n)        if (n === 10) {            clearInterval(t)        }    }, 50)})wo.on('connClose', function(reason) {    console.log('client nodejs[port:8080]: connClose', reason)})wo.on('connReconnect', function() {    console.log('client nodejs[port:8080]: connReconnect')})wo.on('error', function(msg) {    console.log('client nodejs[port:8080]: error', msg)})wo.on('serverPush', function(data, ctx) {    //console.log('client nodejs[port:8080]: serverPush', ctx.mode, data)})wo.on('queueChange', function(topic, id, input, output, state, cb) {    //console.log('client nodejs[port:8080]: queueChange', topic, id, input, output, state)    console.log('queueChange', input, output, state)    //ready queue    if (topic === missionTopic &amp;&amp; state === 'ready') {        setTimeout(function() {            //output            output = 'done(' + input.replace('#', '') + ')'            //state            state = 'finish'            //modifyQueue            wo.modifyQueue(topic, id, input, output, state)            //cb            cb()        }, 1000)    }    else {        cb()    }})</code></pre>
 
 
 
@@ -202,7 +205,7 @@
                 </td>
             
 
-            <td class="description last"><p>輸入設定物件，預設{}</p>
+            <td class="description last"><p>輸入設定物件，預設{}，未列者同WConverwsClient(如tokenType、reconnection、timeout)</p>
                 <h6>Properties</h6>
                 
 
@@ -272,13 +275,13 @@
 
         <tr>
             
-                <td class="name"><code>token</code></td>
+                <td class="name"><code>getToken</code></td>
             
 
             <td class="type">
             
                 
-<span class="param-type">String</span>
+<span class="param-type">function</span>
 
 
 
@@ -300,12 +303,50 @@
             
                 <td class="default">
                 
-                    <code>'*'</code>
+                </td>
+            
+
+            <td class="description last"><p>輸入取得token之函數(sync或async)，伺服器以verifyConn驗證身分時使用；未給則不帶token(opt.token已移除，給值者建構時拋錯)</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>takeNumLimit</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Integer</span>
+
+
+
+            
+            </td>
+
+            
+                <td class="attributes">
+                
+                    &lt;optional><br>
+                
+
+                
+
                 
                 </td>
             
 
-            <td class="description last"><p>輸入使用者認證用token，預設為'*'</p></td>
+            
+                <td class="default">
+                
+                    <code>0</code>
+                
+                </td>
+            
+
+            <td class="description last"><p>輸入同時處理中之佇列數上限(0為不限)，queueChange之第6個參數cb呼叫後才交下一筆</p></td>
         </tr>
 
     
@@ -338,7 +379,7 @@
 
         
 <div class="param-desc">
-    <p>回傳通訊物件，可監聽事件open、openOnce、close、error、reconn、broadcast、deliver、queueChange，可執行事件pushQueue、modifyQueue、subTopic、unsubTopic、delQueueByTopic、delQueueByID、delQueueByIDs、delQueueByMatches</p>
+    <p>回傳通訊物件，可監聽事件connOpen、connClose、connReconnect、error、serverPush、queueChange，可執行函數pushQueue、modifyQueue、subTopic、unsubTopic、getQueueByTopic、getQueueByID、getQueueByIDs、getQueueByMatches、delQueueByTopic、delQueueByID、delQueueByIDs、delQueueByMatches、execute、push、close</p>
 </div>
 
 
@@ -402,7 +443,7 @@
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line451">line 451</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line490">line 490</a>
     </li></ul></dd>
     
 
@@ -492,7 +533,7 @@
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line390">line 390</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line429">line 429</a>
     </li></ul></dd>
     
 
@@ -627,7 +668,7 @@
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line409">line 409</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line448">line 448</a>
     </li></ul></dd>
     
 
@@ -762,7 +803,7 @@
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line428">line 428</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line467">line 467</a>
     </li></ul></dd>
     
 
@@ -898,7 +939,7 @@
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line371">line 371</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line410">line 410</a>
     </li></ul></dd>
     
 
@@ -1033,7 +1074,7 @@
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line312">line 312</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line351">line 351</a>
     </li></ul></dd>
     
 
@@ -1168,7 +1209,7 @@
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line331">line 331</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line370">line 370</a>
     </li></ul></dd>
     
 
@@ -1303,7 +1344,7 @@
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line350">line 350</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line389">line 389</a>
     </li></ul></dd>
     
 
@@ -1438,7 +1479,7 @@
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line293">line 293</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line332">line 332</a>
     </li></ul></dd>
     
 
@@ -1575,7 +1616,7 @@ topic須為非空字串，無效時resolve為{ err: 'invalid topic: must be a no
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line225">line 225</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line264">line 264</a>
     </li></ul></dd>
     
 
@@ -1784,7 +1825,7 @@ topic須為非空字串，無效時resolve為{ err: 'invalid topic: must be a no
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line198">line 198</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line237">line 237</a>
     </li></ul></dd>
     
 
@@ -2244,7 +2285,7 @@ topic須為非空字串，無效時resolve為{ err: 'invalid topic: must be a no
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line252">line 252</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line291">line 291</a>
     </li></ul></dd>
     
 
@@ -2381,7 +2422,7 @@ topic須為非空字串，無效時resolve為{ err: 'invalid topic: must be a no
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line274">line 274</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line313">line 313</a>
     </li></ul></dd>
     
 
@@ -2515,7 +2556,7 @@ topic須為非空字串，無效時resolve為{ err: 'invalid topic: must be a no
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Tue Dec 15 2026 12:34:04 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Wed Dec 16 2026 19:15:39 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>

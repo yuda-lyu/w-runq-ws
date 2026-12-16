@@ -2,6 +2,7 @@
 //介面只含WRunqwsServer所用之insert、save、delAll、select, 回傳值之形狀仿w-orm-mongodb(僅供不被讀取之結果)
 //每個(url, db, cl)各有獨立之資料表, 測試以唯一之cl區分; 各函數之呼叫次數記於calls, 供斷言「不寫入」
 //failNext為測試注入之失敗: 設定後下一次對應函數reject該值並自動清除
+//hold為測試扣住寫入之閘門: 設為一個Promise時, insert於該Promise落定後才完成
 
 
 let stores = new Map()
@@ -61,6 +62,9 @@ function WOrm(opt) {
 
         insert: async function(data) {
             st.calls.insert++
+            if (st.hold) {
+                await st.hold
+            }
             let f = takeFail(st, 'insert')
             if (f.fail) {
                 throw f.v

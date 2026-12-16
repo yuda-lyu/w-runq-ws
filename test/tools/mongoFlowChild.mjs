@@ -51,7 +51,7 @@ let mkClient = async () => {
     let c = new WRunqwsClient({ url: `ws://127.0.0.1:${h.port}` })
     let ev = []
     let opened = false
-    c.on('open', () => {
+    c.on('connOpen', () => {
         opened = true
     })
     c.on('queueChange', (topic, id, input, output, state, cb) => {
@@ -110,7 +110,7 @@ trace.rowCountAfterInvalid = Array.isArray(rows2) ? rows2.length : rows2
 
 trace.sub1Events = sub1.ev
 trace.sub2Events = sub2.ev
-trace.serverErrors = h.errors.map((e) => ({ msg: e && e.msg }))
+trace.serverErrors = h.errors.map((e) => ({ msg: typeof e === 'string' ? e : e && e.msg }))
 
 //清除本流程之資料
 trace.delByTopic = await pusher.c.delQueueByTopic(tp)

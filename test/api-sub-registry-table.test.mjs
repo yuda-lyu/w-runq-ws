@@ -3,7 +3,6 @@
 import assert from 'assert'
 import { importServer } from './tools/fakeDbHook.mjs'
 import { startServer } from './tools/serverHarness.mjs'
-import { waitUntil } from './tools/rawClient.mjs'
 
 
 let seq = 0
@@ -11,12 +10,6 @@ let t = (name) => {
     seq++
     return `${name}-${seq}`
 }
-
-//waitGone, 等客戶端之連線自伺服器之連線陣列移除(登記表於同一次clientChange內先於本夾具之監聽處理)
-let waitGone = async (h, c) => {
-    await waitUntil(() => !h.sockets().includes(c.serverSocket), 5000, 'clientChange(close) timeout')
-}
-
 
 describe('api-sub-registry-table', function() {
 
@@ -108,7 +101,7 @@ describe('api-sub-registry-table', function() {
         let table = getTable(tp1)
 
         await A.close()
-        await waitGone(h, A)
+        await h.waitGone(A)
 
         assert.strictEqual(table.has(tp1), false, '僅A訂閱之主題須移除')
         assert.strictEqual(table.has(tp2), true, 'B仍訂閱之主題須保留')
@@ -144,7 +137,7 @@ describe('api-sub-registry-table', function() {
             let c = await h.connect()
             await c.exec('subTopic', { topic: t('cycle') })
             await c.close()
-            await waitGone(h, c)
+            await h.waitGone(c)
         }
         assert.strictEqual(table.size, size0, '關閉後登記表之鍵數須回到原值')
     })

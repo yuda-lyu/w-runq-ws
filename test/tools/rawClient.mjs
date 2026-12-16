@@ -1,7 +1,6 @@
-//純ws用戶端, 依w-converws之線上格式(`pkid|pki|pkn|JSON`)直接收發, 供伺服端測試精確控制每一條連線(不經WRunqwsClient之自動重連與佇列)
-//可送execute並以_id取回結果, 記錄收到之deliver與broadcast, 可主動關閉連線
-import WebSocket from 'ws'
-import genID from 'wsemi/src/genID.mjs'
+//w-converws公開用戶端之薄包裝, 供伺服端測試精確控制每一條連線(不經WRunqwsClient之佇列, 且不自動重連)
+//可送execute取回結果, 依ctx.mode分別記錄收到之派送(deliver)與廣播(broadcast), 可主動關閉連線
+import WConverwsClient from 'w-converws/src/WConverwsClient.mjs'
 
 
 let delay = (ms) => {
@@ -23,120 +22,63 @@ async function waitUntil(fn, ms = 5000, msg = 'waitUntil timeout') {
 }
 
 
-//parsePacket, `pkid|pki|pkn|str`
-function parsePacket(s) {
-    let i1 = s.indexOf('|')
-    let i2 = s.indexOf('|', i1 + 1)
-    let i3 = s.indexOf('|', i2 + 1)
-    return {
-        pkid: s.slice(0, i1),
-        pki: Number(s.slice(i1 + 1, i2)),
-        pkn: Number(s.slice(i2 + 1, i3)),
-        str: s.slice(i3 + 1),
-    }
-}
-
-
 /**
  * 連線至伺服器
  *
  * @param {Integer} port 輸入伺服器埠
- * @returns {Promise} 回傳Promise, resolve為{ ws, deliveries, broadcasts, dupReplies, exec, close, closed }
+ * @param {Object} [opt={}] 輸入WConverwsClient之設定(如getToken)
+ * @returns {Promise} 回傳Promise, 握手通過時resolve為{ wo, deliveries, broadcasts, errors, exec, close, closed }, 通過前即關閉則reject
  */
-function connect(port) {
+function connect(port, opt = {}) {
     return new Promise((resolve, reject) => {
 
-        let ws = new WebSocket(`ws://127.0.0.1:${port}`)
+        let wo = new WConverwsClient({ url: `ws://127.0.0.1:${port}`, reconnection: false, ...opt })
 
         let c = {
-            ws,
-            deliveries: [], //收到之deliver之data(即伺服器派送之佇列資料)
-            broadcasts: [],
-            dupReplies: 0, //收到無對應待回覆者之execute回覆之次數
+            wo,
+            deliveries: [], //收到之派送(serverPush且ctx.mode為deliver)之資料
+            broadcasts: [], //收到之廣播(serverPush且ctx.mode為broadcast)之資料
+            errors: [],
             closed: false,
-            exec: null,
-            close: null,
-        }
 
-        //pendings, _id -> resolve
-        let pendings = new Map()
-
-        //pieces, pkid -> [str]
-        let pieces = new Map()
-
-        ws.on('message', (raw) => {
-            let p = parsePacket(String(raw))
-            let strAll = p.str
-            if (p.pkn > 1) {
-                let arr = pieces.get(p.pkid) || []
-                arr.push(p.str)
-                pieces.set(p.pkid, arr)
-                if (arr.length < p.pkn) {
-                    return
-                }
-                pieces.delete(p.pkid)
-                strAll = arr.join('')
-            }
-            let data = JSON.parse(strAll)
-            if (data._mode === 'execute') {
-                let rs = pendings.get(data._id)
-                if (rs) {
-                    pendings.delete(data._id)
-                    rs(data.output)
-                }
-                else {
-                    c.dupReplies++ //無對應之待回覆者(同一請求之重複回覆, 或逾時後才到之回覆), 供斷言伺服端對每個請求恰回覆一次
-                }
-            }
-            else if (data._mode === 'deliver') {
-                c.deliveries.push(data.data)
-            }
-            else if (data._mode === 'broadcast') {
-                c.broadcasts.push(data.data)
-            }
-        })
-
-        ws.on('close', () => {
-            c.closed = true
-        })
-
-        ws.on('error', (err) => {
-            reject(err)
-        })
-
-        //exec, 送execute並等回覆(結果可為任意值, 含{ err })
-        c.exec = (func, input, ms = 5000) => {
-            return new Promise((resolve, reject) => {
-                let _id = genID()
-                let t = setTimeout(() => {
-                    pendings.delete(_id)
-                    reject(new Error(`exec timeout: ${func}`))
-                }, ms)
-                pendings.set(_id, (output) => {
-                    clearTimeout(t)
-                    resolve(output)
+            //exec, 送execute並等回覆(結果可為任意值, 含{ err }), 傳輸層失敗時reject
+            exec: (func, input, ms = 5000) => {
+                let t = null
+                let timeout = new Promise((resolve, reject) => {
+                    t = setTimeout(() => {
+                        reject(new Error(`exec timeout: ${func}`))
+                    }, ms)
                 })
-                let msg = JSON.stringify({ _mode: 'execute', _id, func, input })
-                ws.send(`${genID()}|0|1|${msg}`)
-            })
+                return Promise.race([wo.execute(func, input), timeout])
+                    .finally(() => {
+                        clearTimeout(t)
+                    })
+            },
+
+            //close, 由用戶端關閉連線
+            close: () => {
+                return wo.close()
+            },
+
         }
 
-        //close, 由用戶端關閉連線, 等到雙方皆關閉
-        c.close = () => {
-            return new Promise((resolve) => {
-                if (c.closed) {
-                    resolve()
-                    return
-                }
-                ws.once('close', () => {
-                    resolve()
-                })
-                ws.close()
-            })
-        }
-
-        ws.on('open', () => {
+        wo.on('serverPush', (data, ctx) => {
+            if (ctx.mode === 'deliver') {
+                c.deliveries.push(data)
+            }
+            else {
+                c.broadcasts.push(data)
+            }
+        })
+        wo.on('error', (msg) => {
+            c.errors.push(msg)
+        })
+        wo.on('connOpen', () => {
             resolve(c)
+        })
+        wo.on('connClose', (reason) => {
+            c.closed = true
+            reject(new Error(`client closed: ${reason}`)) //已resolve者為空操作
         })
 
     })
