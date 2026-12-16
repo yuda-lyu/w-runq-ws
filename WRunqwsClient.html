@@ -84,7 +84,7 @@
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line123">line 123</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line160">line 160</a>
     </li></ul></dd>
     
 
@@ -443,7 +443,7 @@
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line490">line 490</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line550">line 550</a>
     </li></ul></dd>
     
 
@@ -527,13 +527,14 @@
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>由佇列id刪除佇列</p></li></ul></dd>
+    <dd class="tag-description"><ul class="dummy"><li><p>由佇列id刪除佇列</p>
+<p>id須為非空字串，無效時resolve為{ err: 'invalid id: must be a non-empty string' }，不刪除。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line429">line 429</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line492">line 492</a>
     </li></ul></dd>
     
 
@@ -622,7 +623,7 @@
 
             
 
-            <td class="description last"><p>輸入佇列id字串</p></td>
+            <td class="description last"><p>輸入佇列id字串，須為非空字串</p></td>
         </tr>
 
     
@@ -662,13 +663,14 @@
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>由佇列id陣列刪除佇列</p></li></ul></dd>
+    <dd class="tag-description"><ul class="dummy"><li><p>由佇列id陣列刪除佇列</p>
+<p>ids須為非空字串之陣列(否則resolve為{ err: 'invalid ids: must be an array of non-empty strings' })，不刪除任何一筆；空陣列為成功之無作為。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line448">line 448</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line513">line 513</a>
     </li></ul></dd>
     
 
@@ -797,13 +799,15 @@
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>由刪除條件刪除佇列</p></li></ul></dd>
+    <dd class="tag-description"><ul class="dummy"><li><p>由刪除條件刪除佇列</p>
+<p>find須為一般物件且至少一鍵(空物件不收，避免一次刪光)，鍵只收佇列欄位、值只收字串、數字、布林、null(不收物件、陣列與運算子)，否則resolve為{ err: 'invalid find: ...' }，不刪除。
+傳輸層會改寫之值(undefined、函數、Symbol、NaN、±Infinity、Invalid Date)、Symbol鍵與非一般物件(如類別實例)，於送出前即resolve為{ err: 'invalid find: ...' }，不送出、不刪除。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line467">line 467</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line535">line 535</a>
     </li></ul></dd>
     
 
@@ -892,7 +896,7 @@
 
             
 
-            <td class="description last"><p>輸入刪除條件物件</p></td>
+            <td class="description last"><p>輸入刪除條件物件(多鍵為AND)</p></td>
         </tr>
 
     
@@ -939,7 +943,7 @@
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line410">line 410</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line471">line 471</a>
     </li></ul></dd>
     
 
@@ -1068,13 +1072,14 @@
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>由佇列id取得佇列</p></li></ul></dd>
+    <dd class="tag-description"><ul class="dummy"><li><p>由佇列id取得佇列</p>
+<p>id須為非空字串，無效時resolve為{ err: 'invalid id: must be a non-empty string' }。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line351">line 351</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line415">line 415</a>
     </li></ul></dd>
     
 
@@ -1163,7 +1168,7 @@
 
             
 
-            <td class="description last"><p>輸入佇列id字串</p></td>
+            <td class="description last"><p>輸入佇列id字串，須為非空字串</p></td>
         </tr>
 
     
@@ -1203,13 +1208,14 @@
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>由佇列id陣列取得佇列</p></li></ul></dd>
+    <dd class="tag-description"><ul class="dummy"><li><p>由佇列id陣列取得佇列</p>
+<p>ids須為非空字串之陣列(否則resolve為{ err: 'invalid ids: must be an array of non-empty strings' })，空陣列回[]。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line370">line 370</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line436">line 436</a>
     </li></ul></dd>
     
 
@@ -1338,13 +1344,15 @@
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>由查詢條件取得佇列</p></li></ul></dd>
+    <dd class="tag-description"><ul class="dummy"><li><p>由查詢條件取得佇列</p>
+<p>find須為一般物件且至少一鍵，鍵只收佇列欄位、值只收字串、數字、布林、null(不收物件、陣列與運算子)，否則resolve為{ err: 'invalid find: ...' }。
+傳輸層會改寫之值(undefined、函數、Symbol、NaN、±Infinity、Invalid Date)、Symbol鍵與非一般物件(如類別實例)，於送出前即resolve為{ err: 'invalid find: ...' }，不送出。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line389">line 389</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line458">line 458</a>
     </li></ul></dd>
     
 
@@ -1433,7 +1441,7 @@
 
             
 
-            <td class="description last"><p>輸入取得條件物件</p></td>
+            <td class="description last"><p>輸入取得條件物件(多鍵為AND)</p></td>
         </tr>
 
     
@@ -1473,13 +1481,14 @@
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>由訂閱主題取得佇列</p></li></ul></dd>
+    <dd class="tag-description"><ul class="dummy"><li><p>由訂閱主題取得佇列</p>
+<p>topic須為非空字串，無效時resolve為{ err: 'invalid topic: must be a non-empty string' }。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line332">line 332</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line394">line 394</a>
     </li></ul></dd>
     
 
@@ -1568,7 +1577,7 @@
 
             
 
-            <td class="description last"><p>輸入訂閱主題字串</p></td>
+            <td class="description last"><p>輸入訂閱主題字串，須為非空字串</p></td>
         </tr>
 
     
@@ -1598,7 +1607,7 @@
 
     
 
-    <h4 class="name" id="~modifyQueue"><span class="type-signature type-signature-inner">(inner) </span>modifyQueue<span class="signature">(topic, input, output, state)</span><span class="type-signature"></span></h4>
+    <h4 class="name" id="~modifyQueue"><span class="type-signature type-signature-inner">(inner) </span>modifyQueue<span class="signature">(topic, id, input, output, state)</span><span class="type-signature"></span></h4>
 
     
 
@@ -1609,14 +1618,15 @@
     
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>佇列變更事件</p>
-<p>伺服器寫入成功後，對訂閱該主題之每條連線派送該佇列資料(見queueChange事件)；派送失敗不影響寫入結果。
-topic須為非空字串，無效時resolve為{ err: 'invalid topic: must be a non-empty string' }，不寫入。</p></li></ul></dd>
+<p>伺服器先以id讀出既有紀錄，寫入成功後對訂閱紀錄主題之每條連線派送該佇列資料(見queueChange事件)，其topic與input取紀錄值；派送失敗不影響寫入結果。
+topic須為非空字串(無效時resolve為{ err: 'invalid topic: must be a non-empty string' })、id須為非空字串(否則{ err: 'invalid id: must be a non-empty string' })；
+id不存在resolve為{ err: 'can not find id' }、topic與紀錄不符為{ err: 'topic does not match id' }，以上皆不寫入、不派送。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line264">line 264</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line324">line 324</a>
     </li></ul></dd>
     
 
@@ -1705,7 +1715,31 @@ topic須為非空字串，無效時resolve為{ err: 'invalid topic: must be a no
 
             
 
-            <td class="description last"><p>輸入主題字串，須為非空字串</p></td>
+            <td class="description last"><p>輸入主題字串，須為非空字串且與該id紀錄之主題相同</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>id</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">String</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>輸入佇列id字串，須為非空字串</p></td>
         </tr>
 
     
@@ -1729,7 +1763,7 @@ topic須為非空字串，無效時resolve為{ err: 'invalid topic: must be a no
 
             
 
-            <td class="description last"><p>輸入佇列用之輸入任意資訊</p></td>
+            <td class="description last"><p>輸入佇列用之輸入任意資訊(不寫入, 派送取紀錄值)</p></td>
         </tr>
 
     
@@ -1825,7 +1859,7 @@ topic須為非空字串，無效時resolve為{ err: 'invalid topic: must be a no
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line237">line 237</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line295">line 295</a>
     </li></ul></dd>
     
 
@@ -2285,7 +2319,7 @@ topic須為非空字串，無效時resolve為{ err: 'invalid topic: must be a no
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line291">line 291</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line351">line 351</a>
     </li></ul></dd>
     
 
@@ -2422,7 +2456,7 @@ topic須為非空字串，無效時resolve為{ err: 'invalid topic: must be a no
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line313">line 313</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line373">line 373</a>
     </li></ul></dd>
     
 
@@ -2556,7 +2590,7 @@ topic須為非空字串，無效時resolve為{ err: 'invalid topic: must be a no
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Wed Dec 16 2026 23:04:50 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Thu Dec 17 2026 05:02:05 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>
