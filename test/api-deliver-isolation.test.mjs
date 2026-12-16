@@ -571,9 +571,10 @@ describe('api-deliver-isolation', function() {
             let B = await h.connect()
             let C = await h.connect()
             await B.exec('subTopic', { topic: tp })
+            st.rows.push({ topic: tp, id: 'save-fails-id', input: 'x', output: null, state: 'ready' })
             st.failNext.save = new Error('db down')
 
-            let r = await C.exec('modifyQueue', { topic: tp, id: 'some-id', input: 'x', output: 'y', state: 'finish' })
+            let r = await C.exec('modifyQueue', { topic: tp, id: 'save-fails-id', input: 'x', output: 'y', state: 'finish' })
 
             assert.deepStrictEqual(r, { err: 'Error: db down' })
             await h.flush(C, [B])
@@ -594,13 +595,13 @@ describe('api-deliver-isolation', function() {
             assert.deepStrictEqual(recv(B, tp).map((d) => d.input), ['good'])
         })
 
-        it('modifyQueue缺id仍回can not find id且不派送(行為不變)', async function() {
+        it('modifyQueue缺id回id之固定詞彙且不派送(R9)', async function() {
             let tp = t('no-id')
             let B = await h.connect()
             let C = await h.connect()
             await B.exec('subTopic', { topic: tp })
 
-            assert.deepStrictEqual(await C.exec('modifyQueue', { topic: tp, input: 'x', state: 'finish' }), { err: 'can not find id' })
+            assert.deepStrictEqual(await C.exec('modifyQueue', { topic: tp, input: 'x', state: 'finish' }), { err: 'invalid id: must be a non-empty string' })
             await h.flush(C, [B])
 
             assert.strictEqual(recv(B, tp).length, 0)
@@ -636,11 +637,14 @@ describe('api-deliver-isolation', function() {
             let B = await h.connect()
             await B.exec('subTopic', { topic: tp })
             let spy = breakPush(h, [[B, new Error('boom')]]) //派送失敗路徑
+            st.rows.push({ topic: tp, id: 'x', input: 'job', output: null, state: 'ready' }) //modifyQueue之寫入與派送路徑須有既有紀錄
             try {
                 let one = { resolve: 1, reject: 0 }
                 let cases = [
                     ['pushQueue', { topic: tp, input: 'job' }],
                     ['modifyQueue', { topic: tp, id: 'x', input: 'job', output: 'o', state: 'finish' }],
+                    ['modifyQueue', { topic: tp, id: 'nope' }],
+                    ['modifyQueue', { topic: 'other', id: 'x' }],
                     ['modifyQueue', { topic: tp, input: 'x' }],
                     ['subTopic', { topic: tp }],
                     ['unsubTopic', { topic: tp }],
@@ -661,9 +665,11 @@ describe('api-deliver-isolation', function() {
                 for (let [func, input] of cases) {
                     assert.deepStrictEqual(await countSettle(func, input), one, func)
                 }
-                for (let [name, func] of [['insert', 'pushQueue'], ['save', 'modifyQueue'], ['delAll', 'delQueueByTopic'], ['select', 'getQueueByTopic']]) {
+                st.rows.push({ topic: tp, id: 'x', input: 'job', output: null, state: 'ready' })
+                for (let [name, func] of [['insert', 'pushQueue'], ['save', 'modifyQueue'], ['select', 'modifyQueue'], ['delAll', 'delQueueByTopic'], ['select', 'getQueueByTopic']]) {
                     st.failNext[name] = new Error('db down')
-                    assert.deepStrictEqual(await countSettle(func, { topic: tp, id: 'x' }), one, `${func}(db fail)`)
+                    assert.deepStrictEqual(await countSettle(func, { topic: tp, id: 'x' }), one, `${func}(db ${name} fail)`)
+                    assert.ok(!(name in st.failNext), `${func}: 注入之${name}失敗須已被使用`)
                 }
             }
             finally {

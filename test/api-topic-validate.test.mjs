@@ -1,4 +1,4 @@
-//topic須為非空字串: subTopic、unsubTopic、pushQueue、modifyQueue、delQueueByTopic收到無效topic回固定詞彙之{ err }(不回顯值),不寫入、不登記
+//topic須為非空字串: subTopic、unsubTopic、pushQueue、modifyQueue、getQueueByTopic、delQueueByTopic收到無效topic回固定詞彙之{ err }(不回顯值),不查詢、不寫入、不登記
 //規格出處: sgud/rule/rulebook.md R3(固定詞彙、不回顯輸入值、預設拒絕)
 import assert from 'assert'
 import { importServer } from './tools/fakeDbHook.mjs'
@@ -7,7 +7,7 @@ import { getStore } from './tools/fakeWorm.mjs'
 
 
 let ERR = { err: 'invalid topic: must be a non-empty string' }
-let FUNCS = ['pushQueue', 'modifyQueue', 'subTopic', 'unsubTopic', 'delQueueByTopic']
+let FUNCS = ['pushQueue', 'modifyQueue', 'subTopic', 'unsubTopic', 'getQueueByTopic', 'delQueueByTopic']
 let SENT = 'VALUE-SENTINEL-9035'
 
 //各種無效之topic(經JSON傳輸後之形態); undefined以省略topic鍵表示
@@ -153,12 +153,13 @@ describe('api-topic-validate', function() {
             assert.strictEqual(await C.exec('pushQueue', { topic: tp, input: 'v' }), 'success')
             await h.flush(C, [B])
             assert.strictEqual(B.deliveries.filter((d) => d && d.topic === tp).length, 1, `topic=${tp.slice(0, 10)}`)
+            assert.deepStrictEqual((await C.exec('getQueueByTopic', { topic: tp })).map((r) => r.topic), [tp])
             assert.strictEqual(await B.exec('unsubTopic', { topic: tp }), 'success')
             assert.strictEqual(await C.exec('delQueueByTopic', { topic: tp }), 'success')
         }
     })
 
-    it('僅需topic之五個函數受檢查: 其他函數不因缺topic而被擋(行為不變)', async function() {
+    it('僅需topic之六個函數受topic檢查: 其他函數不因缺topic而被擋(行為不變)', async function() {
         assert.deepStrictEqual(await C.exec('getQueueByID', { id: 'none' }), [])
         assert.strictEqual(await C.exec('delQueueByID', { id: 'none' }), 'success')
         assert.deepStrictEqual(await C.exec('getQueueByIDs', { ids: ['none'] }), [[]])
@@ -167,8 +168,8 @@ describe('api-topic-validate', function() {
         assert.strictEqual(await C.exec('delQueueByMatches', { find: { id: 'none' } }), 'success')
     })
 
-    it('topic有效而id缺少時modifyQueue仍回既有之can not find id(行為不變)', async function() {
-        assert.deepStrictEqual(await C.exec('modifyQueue', { topic: 'valid', input: 'a' }), { err: 'can not find id' })
+    it('topic有效而id缺少時modifyQueue回id之固定詞彙(R9)', async function() {
+        assert.deepStrictEqual(await C.exec('modifyQueue', { topic: 'valid', input: 'a' }), { err: 'invalid id: must be a non-empty string' })
     })
 
 })

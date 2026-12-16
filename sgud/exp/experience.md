@@ -41,6 +41,21 @@
 - **位元組合計上限之方向**:`maxPendingBytesTotal`只有伺服端讀(用戶端之組裝器未給此鍵即不限),故`'server busy'`之「全部連線合計超量」只發生於用戶端上傳;派送方向之`'server busy'`只來自外送數達`maxInflightPerConn`.寫文件前以探針實測過兩向.
 - **手動變異跑`mocha`要加`--exit`**:失敗案未走到`finally`時伺服器未關,行程不結束而占住測試鎖.
 
+## 傳入條件值之收窄(2026-12-17)
+
+- **`w-orm-mongodb`之條件白名單不擋「擴大命中」**:它擋`$where`、巢狀與陣列值,但`$ne`、`$gt`、`$in`、`$or`屬合法查詢運算子,故`id`傳`{ $ne: null }`即刪除全部;本套件之`id`、`ids`、`find`須自行收窄為原始值.
+- **記憶體之假資料庫看不出運算子擴大命中**(假物件只做全等比對,物件值一律不命中),此類案須另以真實`MongoDB`驗(`test/api-mongo-input.test.mjs`);假資料庫版改以「不呼叫資料庫」為判準.
+- **`save`之逐筆失敗不reject**(結果`[{ ok: 0, err }]`),以`.then`即視為寫入成功會把沒寫入的也派送出去;查結果之`n`與`ok`.
+- **`save`預設`autoInsert`為真**:以部分欄位對不存在之`id`呼叫即新增殘缺列(本例為無`topic`之列);更新用途須帶`{ autoInsert: false }`.
+
+## 傳輸改寫與寫入結果(2026-12-17)
+
+- **伺服端看不到原值**:傳輸以`JSON.stringify`序列化,`undefined`、函數、Symbol之鍵消失,`NaN`、`±Infinity`、Invalid Date成`null`,類別實例只剩自有可列舉鍵;條件物件因此悄悄放寬(`{ state: 'ready', timeStart: undefined }`到伺服端只剩`state`).伺服端檢查擋不住,須在送出前檢查,且檢查與送出用同一份深拷貝快照(取值器每次回不同值時,分別讀取會兩者不一致).
+- **判讀要比照序列化,直接實測**:以`JSON.stringify`序列化整個物件再比對各鍵,不手寫各型別之規則(手寫版漏他realm之`Number`物件;取`toJSON`取值器在`try`外會把例外原文帶出).以單鍵包裝`{ [k]: v }`實測亦不行:鍵名為`toJSON`時包裝物件自身被改寫而漏判.`toJSON`拋錯者放行,讓傳輸層照舊`reject`(自行攔下會改變錯誤形狀).
+- **形狀檢查看原物件,不看深拷貝**:`lodash`之`cloneDeep`對原型鏈取不到`constructor`之物件(如`Object.create(Object.create(null))`)重置原型,繼承之屬性在檢查前就消失;帶`toJSON`之函數經深拷貝仍是函數,只看`typeof === 'object'`會放行.
+- **`w=0`下寫入結果不代表任何事**:驅動不回報時`nInserted`、`n`恆為0,據以判失敗會把已寫入者回錯且不派送.新增「讀寫入結果」之檢查時,寫入確認等級是一個輸入軸.
+- **`ok`為1不代表寫入**:`w-orm-mongodb`之`insert`遇唯一索引衝突回`{ ok: 1, nInserted: 0 }`而不reject;判寫入成功須同看`nInserted`.假資料庫原本只能造reject,須加「resolve但未寫入」之注入(`resultNext`)才測得到,另以真實資料庫造NUL鍵與唯一索引兩種實例.
+
 ## 資料夾與容器之管理
 
 - `docker`測試容器一律以名稱前綴`w-runqws-test-`加行程編號建立,`--rm`啟動,收尾以`docker rm -f -v`移除並以`docker ps -a --filter name=^<名稱>$`回驗;只操作自己建立者.

@@ -620,14 +620,45 @@ await wos.stop()
 
 ## 主題訂閱與派送
 - **登記單位**:伺服端以套件自有之登記表記錄訂閱,單位為「連線(`clientId`)× 主題」,不借用傳輸物件之事件命名空間;主題可為任意非空字串(含 `error`、`execute`、`connChange`、`clientPush`、`__proto__`、`constructor` 等),皆只是一般主題,不會觸發或移除伺服端之事件監聽.
-- **主題條件**:`subTopic`、`unsubTopic`、`pushQueue`、`modifyQueue`、`delQueueByTopic` 之 `topic` 須為非空字串,否則回傳 `{ err: 'invalid topic: must be a non-empty string' }`,不寫入、不登記,訊息不回顯傳入之值.
+- **主題條件**:`subTopic`、`unsubTopic`、`pushQueue`、`modifyQueue`、`getQueueByTopic`、`delQueueByTopic` 之 `topic` 須為非空字串,否則回傳 `{ err: 'invalid topic: must be a non-empty string' }`,不查詢、不寫入、不登記,訊息不回顯傳入之值.
 - **`subTopic`**:同一連線對同一主題重複訂閱為冪等(只登記一次,派送時只收到一份).
 - **`unsubTopic`**:只移除該連線自己之登記,不影響同主題之其他連線;取消未訂閱之主題視為成功(`'success'`).
 - **連線關閉**:該連線之全部登記隨即移除(伺服端之 `connChange` 事件);用戶端重連後為新連線,須再次 `subTopic`(用戶端不會自動重訂,請於 `connOpen` 事件內訂閱).
-- **派送時機**:`pushQueue`、`modifyQueue` 寫入資料庫成功後,才對訂閱該主題之每條連線以 `pushTo` 送出佇列資料 `{ topic, id, input, output, state }`,用戶端由 `serverPush` 事件(`ctx.mode` 為 `'deliver'`)收到並依序交給 `queueChange`;收件者於派送開始時決定;寫入失敗則不派送,回傳 `{ err }`.
+- **派送時機**:`pushQueue`、`modifyQueue` 寫入資料庫成功後,才對訂閱該主題之每條連線以 `pushTo` 送出佇列資料 `{ topic, id, input, output, state }`,用戶端由 `serverPush` 事件(`ctx.mode` 為 `'deliver'`)收到並依序交給 `queueChange`;收件者於派送開始時決定;寫入失敗則不派送,回傳 `{ err }`.`modifyQueue` 之 `topic` 與 `input` 取資料庫中該 `id` 之紀錄值(用戶端所給之 `input` 不寫入、不派送),`output` 與 `state` 為本次寫入值.
 - **派送不丟棄**:傳輸層因容量上限暫拒時——某連線尚未完成之外送數達上限(`'server busy'`,`opt.maxInflightPerConn`,預設 64),或用戶端同時組裝中之大筆資料數達上限,或其位元組合計超過用戶端 `opt.maxPendingBytesPerConn`(`'too many pending'`,用戶端 `opt.maxPendingPerConn` 預設 16、`opt.maxPendingBytesPerConn` 預設 100 MiB)——該連線之佇列資料依序暫存並重送(間隔自 20 毫秒逐次加倍,至多 1 秒).暫存量無上限(消費端長期收不下時記憶體隨之增加);連線中斷後,暫存者各以一筆 `error` 回報後捨棄.`'server busy'` 另有一因:伺服端全部連線組裝中之位元組合計超過伺服端 `opt.maxPendingBytesTotal`(預設 400 MiB)時拒收用戶端上傳之呼叫,該呼叫直接 reject(未寫入),不屬上述重送範圍.
 - **失敗隔離**:單一連線送出失敗(斷線、逾時、超過訊息上限等)不影響其他連線,也不改變回傳值(已寫入即回 `'success'`);失敗以伺服端之 `error` 事件回報 `{ msg: 'can not deliver queue', err }`,其中 `err` 只含錯誤類型與代碼之安全摘要,不含任務內容.
 - **訂閱數**:每條連線可訂閱之主題數無上限(隨連線關閉釋放).
+
+## 傳入值之檢查
+用戶端傳入之值會成為資料庫之查詢、刪除與寫入條件,伺服端是檢查邊界;`WRunqwsClient` 只另擋伺服端看不到之改寫(見下).不合者以 `resolve` 回固定詞彙之 `{ err }`(不回顯傳入之值),不呼叫資料庫、不派送.
+
+| 函數 | 須帶之值 | 不合時之 `err` |
+|---|---|---|
+| `modifyQueue`、`getQueueByID`、`delQueueByID` | `id` 為非空字串 | `invalid id: must be a non-empty string` |
+| `getQueueByIDs`、`delQueueByIDs` | `ids` 為非空字串之陣列;空陣列合法(查詢回 `[]`、刪除回 `'success'`) | `invalid ids: must be an array of non-empty strings` |
+| `getQueueByMatches`、`delQueueByMatches` | `find` 為一般物件且至少一鍵(多鍵為 AND);鍵只收 `topic`、`id`、`input`、`output`、`transData`、`timeStart`、`timeExp`、`timeTakeStart`、`timeTakeExp`、`state`;值只收字串、數字、布林、`null`(不收物件、陣列與 `$` 運算子) | 依違反處:`invalid find: must be a plain object`、`invalid find: must have at least one key`、`invalid find: keys must be queue fields`、`invalid find: values must be string, number, boolean or null` |
+
+非空字串含純空白:純空白之 `topic`、`id`、`ids` 元素放行,只查無資料.
+
+`modifyQueue` 另以資料庫紀錄核對:`id` 不存在回 `can not find id`(不會新增資料),`topic` 與紀錄不符回 `topic does not match id`;兩者皆不寫入、不派送.讀取紀錄與寫入之間紀錄被他方刪除者回 `can not find id`.
+
+資料庫回報未寫入(逐筆失敗,或 `pushQueue` 因唯一索引衝突而未插入)者回固定詞彙之 `{ err }`,不派送:`pushQueue` 為 `can not push queue`、`modifyQueue` 為 `can not modify queue`,`delQueueByTopic`、`delQueueByID`、`delQueueByIDs`、`delQueueByMatches` 依序為 `can not delete queue by topic`、`can not delete queue by id`、`can not delete queue by ids`、`can not delete queue by matches`.`delQueueByIDs` 逐 `id` 各自刪除(無交易),回錯時其餘 `id` 可能已刪.資料庫以例外回報之失敗(如連線失敗)仍回其訊息之 `{ err }`.`mongoUrl` 帶 `w=0`(不確認寫入)者驅動不回報寫入結果,`pushQueue` 未插入、`modifyQueue` 之紀錄於讀取後被刪除等情形無從得知,照成功處理並派送;需上述保證者勿用 `w=0`.
+
+傳輸層以 JSON 序列化傳入值,改寫後伺服端看不到原值,故 `WRunqwsClient` 之 `getQueueByMatches`、`delQueueByMatches` 於送出前拒收下列條件(同樣以 `resolve` 回 `{ err }`,不送出):
+
+| `find` 之內容(傳輸層之改寫) | `err` |
+|---|---|
+| 某鍵之值為 `undefined`、函數、Symbol(該鍵消失),或 `NaN`、`±Infinity`、Invalid Date(轉為 `null`);值或 `find` 自身之 `toJSON` 致同樣結果者亦同 | `invalid find: values must be string, finite number, boolean or null` |
+| Symbol 鍵(消失) | `invalid find: keys must be queue fields` |
+| 非一般物件,如類別實例、`Object.create(物件)`(原型上之屬性消失)、帶 `toJSON` 之函數;僅含自身屬性之類別實例雖可原樣送達,亦一併拒收,請取出欄位組成一般物件 | `invalid find: must be a plain object` |
+
+限制:直接以 `w-converws` 用戶端呼叫 `execute` 者不受此檢查保護,例如 `{ topic: 't1', id: undefined }` 到伺服端即為 `{ topic: 't1' }`,刪除時會刪掉整個主題;請於呼叫前確認各鍵皆有值.
+
+組 `find` 時另須注意下列兩點(伺服端分辨不出,由呼叫端把關;刪除尤須留意):
+- 值為 `null` 者同時命中「欄位為 `null`」與「缺欄位」之資料.
+- 欄位內容為陣列者,等值條件命中「陣列含該值」之資料(如 `{ input: 'a' }` 亦命中 `input` 為 `['a', 'b']` 者).
+
+權限(哪個連線可操作哪個主題或哪筆資料)不在本套件範圍,由使用端之 `verifyConn` 與部署控管.
 
 ## 身分驗證與對外服務
 - 伺服端預設只綁定 `127.0.0.1`(只接受本機連線);需其他主機連入者明給 `opt.host`(如 `'0.0.0.0'`).
@@ -644,7 +675,32 @@ await wos.stop()
 
 ## Breaking changes
 
-### 本版:改接 `w-converws` 新版傳輸(協定2)
+### 本版:收窄傳入之查詢、刪除、修改條件;寫入未成功時回錯
+伺服端與用戶端之行為改變,程式介面不變.原先不合者會原樣交資料庫而可能擴大命中(例如 `id` 傳 `{ $ne: null }` 刪除全部)或靜默無作為,現回固定詞彙之 `{ err }`(見〈傳入值之檢查〉).
+
+| 原行為 | 本版 |
+|---|---|
+| `find` 可含 `$or`、`$and`、`$in`、`$ne`、`$gt` 等查詢運算子 | 拒收;只收佇列欄位之原始值(多鍵為 AND),需「或」者分次呼叫 |
+| `delQueueByMatches({})` 刪除全部、`getQueueByMatches({})` 取得全部 | 拒收 `invalid find: must have at least one key`;逐主題以 `delQueueByTopic`、`getQueueByTopic` 處理,或給條件欄位 |
+| `find` 含佇列欄位以外之鍵(查無資料) | 拒收 `invalid find: keys must be queue fields` |
+| `id`、`ids` 之數字、空字串、`null`、缺值 | 拒收 `invalid id: …`、`invalid ids: …`(原缺值之 `can not find id` 改為此詞彙;`ids` 原缺值視為空陣列) |
+| `ids` 給單一字串(逐字元處理)、物件(取其值) | 拒收,須為陣列 |
+| `getQueueByTopic` 之 `topic` 不檢查 | 須為非空字串 |
+| `modifyQueue` 對不存在之 `id` 回 `'success'` 並新增無主題之資料 | 回 `can not find id`,不新增 |
+| `modifyQueue` 派送至呼叫端所給之 `topic`、載荷之 `input` 取呼叫端所給 | `topic` 須與紀錄相符,否則回 `topic does not match id`;載荷之 `input` 取紀錄值 |
+| 資料庫回報未寫入時仍回 `'success'` 並派送 | 回 `can not push queue`、`can not modify queue` 等,不派送 |
+| `WRunqwsClient` 之 `find` 含 `undefined`、`NaN` 等值,改寫後照送(條件放寬);`find` 為類別實例等非一般物件者照送 | 用戶端回 `invalid find: …`,不送出 |
+
+#### Upgrade Notes
+於使用端專案根目錄以 bash 執行下列稽核指令,命中處依上表改寫.
+
+```
+git grep -nE "(get|del)QueueByMatches"
+git grep -nE "\.(pushQueue|modifyQueue|getQueueByID|delQueueByID|getQueueByIDs|delQueueByIDs|getQueueByTopic|delQueueByTopic)\("
+git grep -nE "find *: *\{ *\}|QueueByMatches\( *\{ *\}"
+```
+
+### 1.0.118:改接 `w-converws` 新版傳輸(協定2)
 伺服端與用戶端須同時升級:新舊版之線上格式不互通.
 
 | 原寫法 | 本版 |

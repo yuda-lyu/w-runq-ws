@@ -1,11 +1,48 @@
 import cloneDeep from 'lodash-es/cloneDeep.js'
 import get from 'lodash-es/get.js'
 import queue from 'wsemi/src/queue.mjs'
+import isPlainObj from 'wsemi/src/isPlainObj.mjs'
 import WConverwsClient from 'w-converws/src/WConverwsClient.mjs'
 
 
+//傳輸層以JSON序列化, 會把部分條件值改寫成放寬或改變命中者, 而伺服端只看得到改寫後之值, 故此類於用戶端送出前拒收(其餘形態由伺服端檢查)
+const ERR_FIND_OBJ = 'invalid find: must be a plain object'
+const ERR_FIND_KEY = 'invalid find: keys must be queue fields'
+const ERR_FIND_VALUE = 'invalid find: values must be string, finite number, boolean or null'
+
+
+//chkFindWire, 查詢與刪除條件各鍵之傳輸改寫檢查, 不合者回固定詞彙, 合格回null;
+//以與傳輸層相同之JSON序列化實測送達值: 鍵消失(undefined、函數、Symbol)或值變成null(NaN、±Infinity、Invalid Date)者拒收
+function chkFindWire(find) {
+
+    //非物件者送達後仍非一般物件, 由伺服端拒收
+    if (find === null || typeof find !== 'object') {
+        return null
+    }
+
+    //Symbol鍵不送出
+    let keys = Object.keys(find)
+    if (Reflect.ownKeys(find).length !== keys.length) {
+        return ERR_FIND_KEY
+    }
+
+    let sent
+    try {
+        sent = Object(JSON.parse(JSON.stringify({ find })).find) //整個物件一起序列化, 條件物件自身之toJSON亦涵蓋
+    }
+    catch (err) {
+        return null //無法序列化者(BigInt、循環參照、toJSON拋錯)傳輸層本即以固定詞彙reject
+    }
+    if (keys.some((k) => !Object.prototype.hasOwnProperty.call(sent, k) || (sent[k] === null && find[k] !== null))) {
+        return ERR_FIND_VALUE
+    }
+
+    return null
+}
+
+
 //佇列函數同時送出(尚未回覆)之上限. 伺服器對每條連線之請求名額有上限(opt.maxInflightPerConn, 預設64), 超過即拒收,
-//故超出者於用戶端依序等候, 不因大量併發呼叫而遭拒. 名額於伺服器收到回覆之確認後才釋放, 同批到達之新請求可能早於釋放,
+//故超出者於用戶端依呼叫順序等候, 不因呼叫數多而超過名額(大筆輸入之位元組上限另計, 見README). 名額於伺服器收到回覆之確認後才釋放, 同批到達之新請求可能早於釋放,
 //故伺服器上限須不小於本值之2倍; 取16, 預設64之下另有32個名額可供使用端自行呼叫之execute
 const N_INFLIGHT = 16
 
@@ -219,6 +256,27 @@ function WRunqwsClient(opt = {}) {
     }
 
 
+    //sendFind, 查詢與刪除條件之送出: 傳輸層會改寫成放寬條件者於送出前回{ err }(與伺服端拒收同通道同形狀), 不送出;
+    //檢查與送出同一份快照(取值一次), 不因存取器兩次取值不同而漏檢
+    function sendFind(func, find) {
+        return new Promise(function(resolve, reject) {
+            //非一般物件(類別實例、Object.create(物件)、帶toJSON之函數等)送達後成為一般物件, 繼承之屬性消失;
+            //形狀須看原物件, cloneDeep會把取不到constructor之原型重置為一般物件
+            if (find !== null && (typeof find === 'object' || typeof find === 'function') && !isPlainObj(find)) {
+                resolve({ err: ERR_FIND_OBJ })
+                return
+            }
+            let _input = cloneDeep({ find })
+            let err = chkFindWire(_input.find)
+            if (err !== null) {
+                resolve({ err })
+                return
+            }
+            send(func, _input).then(resolve, reject)
+        })
+    }
+
+
     /**
      * 佇列發佈事件
      *
@@ -253,11 +311,13 @@ function WRunqwsClient(opt = {}) {
     /**
      * 佇列變更事件
      *
-     * 伺服器寫入成功後，對訂閱該主題之每條連線派送該佇列資料(見queueChange事件)；派送失敗不影響寫入結果。
-     * topic須為非空字串，無效時resolve為{ err: 'invalid topic: must be a non-empty string' }，不寫入。
+     * 伺服器先以id讀出既有紀錄，寫入成功後對訂閱紀錄主題之每條連線派送該佇列資料(見queueChange事件)，其topic與input取紀錄值；派送失敗不影響寫入結果。
+     * topic須為非空字串(無效時resolve為{ err: 'invalid topic: must be a non-empty string' })、id須為非空字串(否則{ err: 'invalid id: must be a non-empty string' })；
+     * id不存在resolve為{ err: 'can not find id' }、topic與紀錄不符為{ err: 'topic does not match id' }，以上皆不寫入、不派送。
      *
-     * @param {String} topic 輸入主題字串，須為非空字串
-     * @param {*} input 輸入佇列用之輸入任意資訊
+     * @param {String} topic 輸入主題字串，須為非空字串且與該id紀錄之主題相同
+     * @param {String} id 輸入佇列id字串，須為非空字串
+     * @param {*} input 輸入佇列用之輸入任意資訊(不寫入, 派送取紀錄值)
      * @param {*} output 輸入佇列用之輸出任意資訊
      * @param {String} state 輸入佇列用之狀態字串
      */
@@ -327,7 +387,9 @@ function WRunqwsClient(opt = {}) {
     /**
      * 由訂閱主題取得佇列
      *
-     * @param {String} topic 輸入訂閱主題字串
+     * topic須為非空字串，無效時resolve為{ err: 'invalid topic: must be a non-empty string' }。
+     *
+     * @param {String} topic 輸入訂閱主題字串，須為非空字串
      */
     function getQueueByTopic(topic) {
 
@@ -346,7 +408,9 @@ function WRunqwsClient(opt = {}) {
     /**
      * 由佇列id取得佇列
      *
-     * @param {String} id 輸入佇列id字串
+     * id須為非空字串，無效時resolve為{ err: 'invalid id: must be a non-empty string' }。
+     *
+     * @param {String} id 輸入佇列id字串，須為非空字串
      */
     function getQueueByID(id) {
 
@@ -364,6 +428,8 @@ function WRunqwsClient(opt = {}) {
 
     /**
      * 由佇列id陣列取得佇列
+     *
+     * ids須為非空字串之陣列(否則resolve為{ err: 'invalid ids: must be an array of non-empty strings' })，空陣列回[]。
      *
      * @param {Array} ids 輸入佇列id字串陣列
      */
@@ -384,18 +450,13 @@ function WRunqwsClient(opt = {}) {
     /**
      * 由查詢條件取得佇列
      *
-     * @param {Object} find 輸入取得條件物件
+     * find須為一般物件且至少一鍵，鍵只收佇列欄位、值只收字串、數字、布林、null(不收物件、陣列與運算子)，否則resolve為{ err: 'invalid find: ...' }。
+     * 傳輸層會改寫之值(undefined、函數、Symbol、NaN、±Infinity、Invalid Date)、Symbol鍵與非一般物件(如類別實例)，於送出前即resolve為{ err: 'invalid find: ...' }，不送出。
+     *
+     * @param {Object} find 輸入取得條件物件(多鍵為AND)
      */
     function getQueueByMatches(find) {
-
-        //_input
-        let _input = {
-            find,
-        }
-
-        //execute
-        return send('getQueueByMatches', _input)
-
+        return sendFind('getQueueByMatches', find)
     }
     wcc.getQueueByMatches = getQueueByMatches
 
@@ -424,7 +485,9 @@ function WRunqwsClient(opt = {}) {
     /**
      * 由佇列id刪除佇列
      *
-     * @param {String} id 輸入佇列id字串
+     * id須為非空字串，無效時resolve為{ err: 'invalid id: must be a non-empty string' }，不刪除。
+     *
+     * @param {String} id 輸入佇列id字串，須為非空字串
      */
     function delQueueByID(id) {
 
@@ -442,6 +505,8 @@ function WRunqwsClient(opt = {}) {
 
     /**
      * 由佇列id陣列刪除佇列
+     *
+     * ids須為非空字串之陣列(否則resolve為{ err: 'invalid ids: must be an array of non-empty strings' })，不刪除任何一筆；空陣列為成功之無作為。
      *
      * @param {Array} ids 輸入佇列id字串陣列
      */
@@ -462,18 +527,13 @@ function WRunqwsClient(opt = {}) {
     /**
      * 由刪除條件刪除佇列
      *
-     * @param {Object} find 輸入刪除條件物件
+     * find須為一般物件且至少一鍵(空物件不收，避免一次刪光)，鍵只收佇列欄位、值只收字串、數字、布林、null(不收物件、陣列與運算子)，否則resolve為{ err: 'invalid find: ...' }，不刪除。
+     * 傳輸層會改寫之值(undefined、函數、Symbol、NaN、±Infinity、Invalid Date)、Symbol鍵與非一般物件(如類別實例)，於送出前即resolve為{ err: 'invalid find: ...' }，不送出、不刪除。
+     *
+     * @param {Object} find 輸入刪除條件物件(多鍵為AND)
      */
     function delQueueByMatches(find) {
-
-        //_input
-        let _input = {
-            find,
-        }
-
-        //execute
-        return send('delQueueByMatches', _input)
-
+        return sendFind('delQueueByMatches', find)
     }
     wcc.delQueueByMatches = delQueueByMatches
 

@@ -3,6 +3,8 @@
 //每個(url, db, cl)各有獨立之資料表, 測試以唯一之cl區分; 各函數之呼叫次數記於calls, 供斷言「不寫入」
 //failNext為測試注入之失敗: 設定後下一次對應函數reject該值並自動清除
 //hold為測試扣住寫入之閘門: 設為一個Promise時, insert於該Promise落定後才完成
+//beforeSave為測試注入之掛鉤: save比對資料前同步呼叫, 供重現讀取與寫入之間資料被他方刪除之情形; save之option.autoInsert為false時查無資料即不插入(n為0)
+//resultNext為測試注入之寫入結果(不reject而表示未寫入者): 各函數一個佇列, 每次呼叫取走一項, 該項非undefined者原樣回傳且不改動資料
 
 
 let stores = new Map()
@@ -17,6 +19,7 @@ function getStore(url, db, cl) {
             rows: [],
             calls: { insert: 0, save: 0, delAll: 0, select: 0 },
             failNext: {},
+            resultNext: {},
         }
         stores.set(key, st)
     }
@@ -49,6 +52,13 @@ function takeFail(st, name) {
 }
 
 
+//takeResult, 取走resultNext佇列之次一項, 無注入者回undefined
+function takeResult(st, name) {
+    let q = st.resultNext[name]
+    return q && q.length > 0 ? q.shift() : undefined
+}
+
+
 /**
  * 假WOrm
  *
@@ -69,19 +79,33 @@ function WOrm(opt) {
             if (f.fail) {
                 throw f.v
             }
+            let res = takeResult(st, 'insert')
+            if (res !== undefined) {
+                return res
+            }
             st.rows.push({ ...data })
             return { n: 1, nInserted: 1, ok: 1 }
         },
 
-        save: async function(data) {
+        save: async function(data, option = {}) {
             st.calls.save++
+            if (st.beforeSave) {
+                st.beforeSave()
+            }
             let f = takeFail(st, 'save')
             if (f.fail) {
                 throw f.v
             }
+            let res = takeResult(st, 'save')
+            if (res !== undefined) {
+                return res
+            }
             let row = st.rows.find((r) => r.id === data.id)
             if (row) {
                 Object.assign(row, data)
+            }
+            else if (option.autoInsert === false) {
+                return [{ n: 0, nInserted: 0, nModified: 0, ok: 1 }]
             }
             else {
                 st.rows.push({ ...data })
@@ -94,6 +118,10 @@ function WOrm(opt) {
             let f = takeFail(st, 'delAll')
             if (f.fail) {
                 throw f.v
+            }
+            let res = takeResult(st, 'delAll')
+            if (res !== undefined) {
+                return res
             }
             let n0 = st.rows.length
             st.rows = st.rows.filter((r) => !match(r, find))
