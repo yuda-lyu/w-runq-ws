@@ -1,5 +1,5 @@
 /*!
- * w-runqws-client v1.0.121
+ * w-runqws-client v1.0.122
  * (c) 2018-2021 yuda-lyu(semisphere)
  * Released under the MIT License.
  */
