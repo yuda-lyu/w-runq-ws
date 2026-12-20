@@ -46,7 +46,7 @@ describe('api-transport', function() {
             assert.deepStrictEqual(calls[0], Object.fromEntries(keys.map((k) => [k, `v-${k}`])))
         })
 
-        it('port未給時不代填, 給0或無效值時原樣交給w-converws判定', function() {
+        it('port未給時不代填, 給0或無效值時原樣交給w-conver-ws判定', function() {
             new WSpy({ ...base })
             assert.strictEqual('port' in calls[0], false)
             let values = [0, '0', 'abc', -1, 65536, '8081', null, '']

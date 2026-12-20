@@ -4,7 +4,7 @@
 
 ## 範圍與詞彙
 
-- 本套件為經WebSocket派送並以MongoDB保存之任務佇列套件;伺服端為`src/WRunqwsServer.mjs`,用戶端為`src/WRunqwsClient.mjs`;傳輸層為`w-converws`(伺服端與用戶端皆深層匯入其`src/`).
+- 本套件為經WebSocket派送並以MongoDB保存之任務佇列套件;伺服端為`src/WRunqwsServer.mjs`,用戶端為`src/WRunqwsClient.mjs`;傳輸層為`w-conver-ws`(伺服端與用戶端皆深層匯入其`src/`).
 - 「連線」指一條由用戶端連入伺服端之WebSocket,於伺服端以傳輸層配發之`clientId`代表.
 - 「主題」指用戶端傳入之`topic`字串,為遠端可控之輸入.
 - 帳本之盤點指令皆於套件根目錄執行(不寫本機路徑);命中列中屬JSDoc內之提及者不算站點,站點只計程式行;狀態欄:已套/未套/部分/刻意不套.
@@ -26,7 +26,7 @@
 - 程式碼須長成:
   - `subTopic`對同一連線同一主題冪等(登記一次,派送一份);
   - `unsubTopic`只移除該連線之登記,不影響同主題其他連線;取消未訂閱之主題回`'success'`且不改任何狀態;
-  - 連線關閉時移除其全部登記:以`connChange`所帶之在線`clientId`清單比對,不在清單內者即自表中移除(不修改`w-converws`);非陣列參數忽略;待送項由R4之重送流程以`'disconnected'`逐筆回報後捨棄;
+  - 連線關閉時移除其全部登記:以`connChange`所帶之在線`clientId`清單比對,不在清單內者即自表中移除(不修改`w-conver-ws`);非陣列參數忽略;待送項由R4之重送流程以`'disconnected'`逐筆回報後捨棄;
   - 主題之連線集合清空後,該主題之鍵一併刪除(不累積空項).
 - 站點全集:`subscribe`、`unsubscribe`、`connChange`監聽(皆於`src/WRunqwsServer.mjs`),盤點:`git grep -nE "function (subscribe|unsubscribe)|'connChange'" -- src/WRunqwsServer.mjs`.
 - 判準:已套.
@@ -52,14 +52,14 @@
 ### R5 真實資料庫之端對端
 
 - 程式碼須長成:真實`MongoDB`上,生產者與兩個消費者經真實用戶端完成訂閱、推送、派送、一方取消後只剩另一方收到、修改後落庫、無效主題回固定錯誤.
-- 測試:`test/api-mongo-flow.test.mjs`(以`docker`起名稱前綴為`w-runqws-test-`之容器,測畢以`docker rm -f -v`移除並回驗;無`docker`時須明確失敗而非略過),由`test/tools/mongoFlowChild.mjs`於子行程執行真實用戶端.
+- 測試:`test/api-mongo-flow.test.mjs`(以`docker`起名稱前綴為`w-runq-ws-test-`之容器,測畢以`docker rm -f -v`移除並回驗;無`docker`時須明確失敗而非略過),由`test/tools/mongoFlowChild.mjs`於子行程執行真實用戶端.
 - 判準:已套.
 
 ### R6 傳輸設定之轉傳:只轉傳傳輸相關鍵,本套件不另設傳輸預設
 
-- 程式碼須長成:伺服端以`pick(opt, KEYS_TRANSPORT)`建`WConverwsServer`;`KEYS_TRANSPORT`含`port`、`host`、`heartbeatMs`、`verifyConn`與各上限鍵,並含已移除之`strSplitLength`、`maxPending`、`maxPayload`(使其照`w-converws`之規則拋錯而非靜默忽略);資料庫鍵(`mongoUrl`、`mongoDb`、`mongoCl`)不轉傳;`port`、`host`之預設與無效值處置依`w-converws`(`0`為系統配發、無效取`8080`、`host`預設`127.0.0.1`),本套件不改寫呼叫端之`opt`.
+- 程式碼須長成:伺服端以`pick(opt, KEYS_TRANSPORT)`建`WConverwsServer`;`KEYS_TRANSPORT`含`port`、`host`、`heartbeatMs`、`verifyConn`與各上限鍵,並含已移除之`strSplitLength`、`maxPending`、`maxPayload`(使其照`w-conver-ws`之規則拋錯而非靜默忽略);資料庫鍵(`mongoUrl`、`mongoDb`、`mongoCl`)不轉傳;`port`、`host`之預設與無效值處置依`w-conver-ws`(`0`為系統配發、無效取`8080`、`host`預設`127.0.0.1`),本套件不改寫呼叫端之`opt`.
 - 站點全集:`KEYS_TRANSPORT`與建構處;盤點:`git grep -nE "KEYS_TRANSPORT|new WConverwsServer" -- src/WRunqwsServer.mjs`.
-- 判準:已套.`w-converws`新增傳輸鍵時須同步本清單,否則使用端給了也不生效.
+- 判準:已套.`w-conver-ws`新增傳輸鍵時須同步本清單,否則使用端給了也不生效.
 - 測試:`test/api-transport.test.mjs`(轉傳鍵全集、資料庫鍵不轉傳、`port`與`host`之處置、`verifyConn`放行與拒絕、已移除鍵拋錯).
 
 ### R7 用戶端只把`deliver`模式之推送入列,權杖只經`getToken`
@@ -108,7 +108,7 @@
   - `git grep -nE "get\(_intput, '(topic|id|ids|find)'" -- src/WRunqwsServer.mjs`:預期12處——`chkInput`4處、`execute`開頭先於`chkInput`讀`topic`1處(只供過檢查後之分支使用)、上表func處理段7處;多出之讀取處須能歸入此三類.
   - `git grep -nE "worm\.(select|delAll|save)\(" -- src/WRunqwsServer.mjs`:預期10處,條件皆來自已檢查之值.
   - `git grep -nE "sendFind\(|chkFindWire\(" -- src/WRunqwsClient.mjs`:預期5行(兩個函數之宣告、`chkFindWire`之呼叫1、`sendFind`之呼叫2);新增帶條件物件之佇列函數時須走`sendFind`.
-- 已知限制:直接以`w-converws`用戶端呼叫者不受用戶端檢查保護;`null`命中欄位為`null`與缺欄之列;欄位內容為陣列者,等值條件命中「陣列含該值」之列;不可列舉之自有屬性不序列化,刻意不檢查(回應式框架之標記屬性如`__ob__`即不可列舉,拒收會誤傷合法輸入;有案釘住).`README.md`〈傳入值之檢查〉載明前三者.
+- 已知限制:直接以`w-conver-ws`用戶端呼叫者不受用戶端檢查保護;`null`命中欄位為`null`與缺欄之列;欄位內容為陣列者,等值條件命中「陣列含該值」之列;不可列舉之自有屬性不序列化,刻意不檢查(回應式框架之標記屬性如`__ob__`即不可列舉,拒收會誤傷合法輸入;有案釘住).`README.md`〈傳入值之檢查〉載明前三者.
 - 判準:已套.
 - 測試:`test/api-input-validate.test.mjs`(逐func × 無效形態、白名單外之鍵、`$`鍵、運算子值、巢狀值、陣列值、空陣列、全部白名單鍵、合法輸入行為不變);`test/api-client-find.test.mjs`(用戶端之改寫檢查:送出呼叫數0、合法值照送);`test/api-mongo-input.test.mjs`(真實資料庫之運算子不擴大命中).
 
@@ -159,10 +159,10 @@
 | `test/api-input-validate.test.mjs` | R3(查詢類)、R9、R10(假資料庫) |
 | `test/api-client-find.test.mjs` | R9(用戶端之傳輸改寫檢查) |
 | `test/api-write-result.test.mjs` | R11(假資料庫) |
-| `test/api-mongo-input.test.mjs` | R3、R9、R10、R11(真實資料庫,`docker`容器名稱前綴`w-runqws-test-`) |
+| `test/api-mongo-input.test.mjs` | R3、R9、R10、R11(真實資料庫,`docker`容器名稱前綴`w-runq-ws-test-`) |
 | `test/tools/fakeWorm.mjs`、`fakeDbHook.mjs` | 記憶體內之資料庫替身,以模組解析掛鉤於匯入時換掉`w-orm-mongodb`;`save`支援`autoInsert: false`,`beforeSave`掛鉤重現讀寫之間被刪除,`resultNext`注入「resolve但未寫入」之結果;環境變數`RQ_SERVER_SRC`可指定另一份伺服端原始碼(用於修前紅之驗證) |
-| `test/tools/serverHarness.mjs`、`rawClient.mjs` | 起真實`w-converws`伺服端(系統配發埠)與原始用戶端 |
-| `test/tools/spyConverwsServer.mjs` | `w-converws`伺服端之假物件(經解析掛鉤取代),只記建構參數,不監聽埠;推送呼叫之觀察由`test/tools/serverHarness.mjs`之`spyPushTo`負責 |
+| `test/tools/serverHarness.mjs`、`rawClient.mjs` | 起真實`w-conver-ws`伺服端(系統配發埠)與原始用戶端 |
+| `test/tools/spyConverwsServer.mjs` | `w-conver-ws`伺服端之假物件(經解析掛鉤取代),只記建構參數,不監聽埠;推送呼叫之觀察由`test/tools/serverHarness.mjs`之`spyPushTo`負責 |
 | `test/tools/mongoContainer.mjs`、`mongoFlowChild.mjs` | R5之容器與子行程 |
 
 執行:全套`npm test`(`mocha --parallel`);單檔以`mocha`直接指定該檔並帶`--timeout 180000`.
@@ -172,4 +172,4 @@
 - 2026-12-15:`topic`非空字串檢查(R3)、主題不再與伺服端事件共用命名空間(R1)、取消訂閱與連線關閉之語意(R2)、派送移至寫入之後且失敗隔離(R4);細節見`README.md`〈Breaking changes〉.
 - 2026-12-17:收窄傳入之查詢、刪除、修改條件(R3擴至`getQueueByTopic`、R9、R10):運算子與物件值、空條件、白名單外之鍵、非字串`id`與非陣列`ids`一律拒收;`modifyQueue`不再新增不存在之`id`,派送之主題與`input`取紀錄值;對照表見`README.md`〈Breaking changes〉.
 - 2026-12-17:用戶端於送出前拒收傳輸層會改寫成放寬條件之`find`(R9,原「用戶端不另加檢查」改為「只檢查伺服端看不到之改寫」);寫入結果未寫入者改回固定詞彙之`{ err }`且不派送(R11,原回`'success'`並派送).
-- 2026-12-16:改接`w-converws`新版傳輸(協定2),兩端須同時升級;事件、方法與選項之改名、預設只綁`127.0.0.1`、用戶端佇列函數於傳輸失敗時reject、實際連線網址不再附加`/?token=*`(R6、R7、R8);對照表與稽核指令見`README.md`〈Breaking changes〉.
+- 2026-12-16:改接`w-conver-ws`新版傳輸(協定2),兩端須同時升級;事件、方法與選項之改名、預設只綁`127.0.0.1`、用戶端佇列函數於傳輸失敗時reject、實際連線網址不再附加`/?token=*`(R6、R7、R8);對照表與稽核指令見`README.md`〈Breaking changes〉.

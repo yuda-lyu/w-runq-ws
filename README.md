@@ -1,12 +1,12 @@
-# w-runqws
+# w-runq-ws
 An operator for websocket in nodejs and browser.
 
 ![language](https://img.shields.io/badge/language-JavaScript-orange.svg) 
-[![npm version](http://img.shields.io/npm/v/w-runqws.svg?style=flat)](https://npmjs.org/package/w-runqws) 
-[![license](https://img.shields.io/npm/l/w-runqws.svg?style=flat)](https://npmjs.org/package/w-runqws) 
-[![npm download](https://img.shields.io/npm/dt/w-runqws.svg)](https://npmjs.org/package/w-runqws) 
-[![npm download](https://img.shields.io/npm/dm/w-runqws.svg)](https://npmjs.org/package/w-runqws) 
-[![jsdelivr download](https://img.shields.io/jsdelivr/npm/hm/w-runqws.svg)](https://www.jsdelivr.com/package/npm/w-runqws)
+[![npm version](http://img.shields.io/npm/v/w-runq-ws.svg?style=flat)](https://npmjs.org/package/w-runq-ws) 
+[![license](https://img.shields.io/npm/l/w-runq-ws.svg?style=flat)](https://npmjs.org/package/w-runq-ws) 
+[![npm download](https://img.shields.io/npm/dt/w-runq-ws.svg)](https://npmjs.org/package/w-runq-ws) 
+[![npm download](https://img.shields.io/npm/dm/w-runq-ws.svg)](https://npmjs.org/package/w-runq-ws) 
+[![jsdelivr download](https://img.shields.io/jsdelivr/npm/hm/w-runq-ws.svg)](https://www.jsdelivr.com/package/npm/w-runq-ws)
 
 ## 定位
 經WebSocket派送並以MongoDB保存之任務佇列套件
@@ -16,7 +16,7 @@ An operator for websocket in nodejs and browser.
 - 適用:任務與結果存於 MongoDB,供查詢與刪除
 - 適用:消費端以 `takeNumLimit` 限制同時處理之任務數
 - 不適用:單一行程內之佇列與限量,請用 `wsemi` 之 `queue`、`pmQueue`
-- 不適用:只需 WebSocket 呼叫與廣播,請用 `w-converws`
+- 不適用:只需 WebSocket 呼叫與廣播,請用 `w-conver-ws`
 - 不適用:需獨占分派(同主題之各訂閱者皆會收到),或需逾時重派(`timeExp` 等欄位只儲存、不執行)
 - 不適用:需離線補送(消費者訂閱前推入之任務只存資料庫,不會自動送達,須以 `getQueueByTopic` 等自行取回)
 - 不適用:需要依主題或操作分別授權之場景(`opt.verifyConn` 只判定連線與請求之身分,通過者可呼叫全部佇列函數、訂閱任意主題;未給 `verifyConn` 時全部放行,勿對不可信網路開放)
@@ -27,26 +27,26 @@ An operator for websocket in nodejs and browser.
 | 名稱 | 參數 | 說明 |
 | --- | --- | --- |
 | WRunqwsClient | [opt], [opt.url], [opt.getToken], [opt.takeNumLimit] | 建立WebSocket使用者(Node.js與Browser)端物件 |
-| WRunqwsServer | [opt], [opt.mongoUrl], [opt.mongoDb], [opt.mongoCl], [opt.port], [opt.host], [opt.verifyConn] | 建立任務佇列伺服器(以w-converws之WebSocket傳輸, 以MongoDB保存) |
+| WRunqwsServer | [opt], [opt.mongoUrl], [opt.mongoDb], [opt.mongoCl], [opt.port], [opt.host], [opt.verifyConn] | 建立任務佇列伺服器(以w-conver-ws之WebSocket傳輸, 以MongoDB保存) |
 
 <!-- wpt:api:end -->
 
 ## Parts
-`w-runqws` includes 2 parts: 
-* `w-runqws-server`: for nodejs server
-* `w-runqws-client`: for nodejs and browser client
+`w-runq-ws` includes 2 parts: 
+* `w-runq-ws-server`: for nodejs server
+* `w-runq-ws-client`: for nodejs and browser client
 
 ## Installation
 
 ### Using npm(ES6 module):
 ```alias
-npm i w-runqws
+npm i w-runq-ws
 ```
 
-#### Example for w-runqws-server:
-> **Link:** [[dev source code](https://github.com/yuda-lyu/w-runqws/blob/master/srv.mjs)]
+#### Example for w-runq-ws-server:
+> **Link:** [[dev source code](https://github.com/yuda-lyu/w-runq-ws/blob/master/srv.mjs)]
 ```alias
-import WRunqwsServer from 'w-runqws/dist/w-runqws-server.umd.js'
+import WRunqwsServer from 'w-runq-ws/dist/w-runqws-server.umd.js'
 
 let opt = {
     mongoUrl: 'mongodb://username:password@127.0.0.1:27017',
@@ -93,12 +93,12 @@ wo.on('clientPush', function(data, ctx) {
 })
 ```
 
-#### Example for w-runqws-client:
-> Consumer, **Link:** [[dev source code](https://github.com/yuda-lyu/w-runqws/blob/master/scl-c1p0-cm.mjs)]
+#### Example for w-runq-ws-client:
+> Consumer, **Link:** [[dev source code](https://github.com/yuda-lyu/w-runq-ws/blob/master/scl-c1p0-cm.mjs)]
 > 
 `Consumer` gets missions from `Producer`, and handles each queue.
 ```alias
-import WRunqwsClient from 'w-runqws/dist/w-runqws-client.umd.js'
+import WRunqwsClient from 'w-runq-ws/dist/w-runqws-client.umd.js'
 
 let opt = {
     url: 'ws://127.0.0.1:8080',
@@ -246,11 +246,11 @@ wo.on('queueChange', function(topic, id, input, output, state, cb) {
 // queueChange done #9 done(9) finish
 // queueChange done #10 done(10) finish
 ```
-> Producer, **Link:** [[dev source code](https://github.com/yuda-lyu/w-runqws/blob/master/scl-c1p0-pd.mjs)]
+> Producer, **Link:** [[dev source code](https://github.com/yuda-lyu/w-runq-ws/blob/master/scl-c1p0-pd.mjs)]
 
 `Producer` sends missions to `Consumer`.
 ```alias
-import WRunqwsClient from 'w-runqws/dist/w-runqws-client.umd.js'
+import WRunqwsClient from 'w-runq-ws/dist/w-runqws-client.umd.js'
 
 let opt = {
     url: 'ws://127.0.0.1:8080',
@@ -317,9 +317,9 @@ wo.on('queueChange', function(topic, id, input, output, state) {
 ```
 
 #### In a complicated situation:
-> Consumer, **Link:** [[dev source code](https://github.com/yuda-lyu/w-runqws/blob/master/scl-c2p1-cm.mjs)]
+> Consumer, **Link:** [[dev source code](https://github.com/yuda-lyu/w-runq-ws/blob/master/scl-c2p1-cm.mjs)]
 
-> Producer, **Link:** [[dev source code](https://github.com/yuda-lyu/w-runqws/blob/master/scl-c2p1-pd.mjs)]
+> Producer, **Link:** [[dev source code](https://github.com/yuda-lyu/w-runq-ws/blob/master/scl-c2p1-pd.mjs)]
 
 1. `Producer` sends missions to `Consumer`.
 2. `Consumer` handles each queue.
@@ -329,13 +329,13 @@ wo.on('queueChange', function(topic, id, input, output, state) {
 
 ### In a browser(UMD module):
 
-Add script for w-runqws-client.
+Add script for w-runq-ws-client.
 ```alias
-<script src="https://yuda-lyu.github.io/w-runqws/dist/w-runqws-client.umd.js"></script>
+<script src="https://yuda-lyu.github.io/w-runq-ws/dist/w-runqws-client.umd.js"></script>
 ```
 
-#### Example for w-runqws-client:
-> Consumer, **Link:** [[dev source code](https://github.com/yuda-lyu/w-runqws/blob/master/web-c1p0-cm.html)]
+#### Example for w-runq-ws-client:
+> Consumer, **Link:** [[dev source code](https://github.com/yuda-lyu/w-runq-ws/blob/master/web-c1p0-cm.html)]
 > 
 `Consumer` gets missions from `Producer`, and handles each queue.
 ```alias
@@ -486,7 +486,7 @@ wo.on('queueChange', function(topic, id, input, output, state, cb) {
 // queueChange done #9 done(9) finish
 // queueChange done #10 done(10) finish
 ```
-> Producer, **Link:** [[dev source code](https://github.com/yuda-lyu/w-runqws/blob/master/web-c1p0-pd.html)]
+> Producer, **Link:** [[dev source code](https://github.com/yuda-lyu/w-runq-ws/blob/master/web-c1p0-pd.html)]
 
 `Producer` sends missions to `Consumer`.
 ```alias
@@ -556,11 +556,11 @@ wo.on('queueChange', function(topic, id, input, output, state) {
 ```
 
 ## 用法
-前置條件:本機已啟動 MongoDB(`mongodb://127.0.0.1:27017`)。`import 'w-runqws'` 之預設匯出為伺服端,用戶端請以 `w-runqws/dist/w-runqws-client.umd.js` 匯入。結束時以用戶端之 `close()` 與伺服端之 `stop()` 關閉。
+前置條件:本機已啟動 MongoDB(`mongodb://127.0.0.1:27017`)。`import 'w-runq-ws'` 之預設匯出為伺服端,用戶端請以 `w-runq-ws/dist/w-runqws-client.umd.js` 匯入。結束時以用戶端之 `close()` 與伺服端之 `stop()` 關閉。
 
 ```alias
-import WRunqwsServer from 'w-runqws'
-import WRunqwsClient from 'w-runqws/dist/w-runqws-client.umd.js'
+import WRunqwsServer from 'w-runq-ws'
+import WRunqwsClient from 'w-runq-ws/dist/w-runqws-client.umd.js'
 
 let port = 18763
 let url = `ws://127.0.0.1:${port}`
@@ -652,7 +652,7 @@ await wos.stop()
 | Symbol 鍵(消失) | `invalid find: keys must be queue fields` |
 | 非一般物件,如類別實例、`Object.create(物件)`(原型上之屬性消失)、帶 `toJSON` 之函數;僅含自身屬性之類別實例雖可原樣送達,亦一併拒收,請取出欄位組成一般物件 | `invalid find: must be a plain object` |
 
-限制:直接以 `w-converws` 用戶端呼叫 `execute` 者不受此檢查保護,例如 `{ topic: 't1', id: undefined }` 到伺服端即為 `{ topic: 't1' }`,刪除時會刪掉整個主題;請於呼叫前確認各鍵皆有值.
+限制:直接以 `w-conver-ws` 用戶端呼叫 `execute` 者不受此檢查保護,例如 `{ topic: 't1', id: undefined }` 到伺服端即為 `{ topic: 't1' }`,刪除時會刪掉整個主題;請於呼叫前確認各鍵皆有值.
 
 組 `find` 時另須注意下列兩點(伺服端分辨不出,由呼叫端把關;刪除尤須留意):
 - 值為 `null` 者同時命中「欄位為 `null`」與「缺欄位」之資料.
@@ -664,7 +664,7 @@ await wos.stop()
 - 伺服端預設只綁定 `127.0.0.1`(只接受本機連線);需其他主機連入者明給 `opt.host`(如 `'0.0.0.0'`).
 - 未給 `opt.verifyConn` 時全部放行.給了則於連線握手與每則請求以 `({ apiType, authorization, query, headers, address })` 呼叫,回傳(或 resolve)嚴格等於 `true` 才放行.
 - 用戶端以 `opt.getToken` 給權杖(送出 `authorization: 'Bearer <token>'`,前綴可由 `opt.tokenType` 改);握手被拒(`'permission denied'`)後用戶端永久關閉,換權杖後須另建用戶端.
-- 傳輸層之其他選項(`heartbeatMs`、`chunkBytes`、`maxMessageBytes`、`maxInflightPerConn` 等)照 [`w-converws`](https://github.com/yuda-lyu/w-converws) 之說明,伺服端與用戶端建構時直接給.
+- 傳輸層之其他選項(`heartbeatMs`、`chunkBytes`、`maxMessageBytes`、`maxInflightPerConn` 等)照 [`w-conver-ws`](https://github.com/yuda-lyu/w-conver-ws) 之說明,伺服端與用戶端建構時直接給.
 
 ## 呼叫之失敗與上限
 - 用戶端各佇列函數:傳輸層失敗時 reject 固定詞彙字串(`'disconnected'`、`'disconnected by server'`、`'closed'`、`'timeout'`、`'permission denied'`、`'message too large'`、`'too many pending'` 等),請處理;伺服端之處理結果(含 `{ err }`)仍以 resolve 回傳.
@@ -700,7 +700,7 @@ git grep -nE "\.(pushQueue|modifyQueue|getQueueByID|delQueueByID|getQueueByIDs|d
 git grep -nE "find *: *\{ *\}|QueueByMatches\( *\{ *\}"
 ```
 
-### 1.0.118:改接 `w-converws` 新版傳輸(協定2)
+### 1.0.118:改接 `w-conver-ws` 新版傳輸(協定2)
 伺服端與用戶端須同時升級:新舊版之線上格式不互通.
 
 | 原寫法 | 本版 |
@@ -749,4 +749,4 @@ git grep -nE "\.(pushQueue|modifyQueue|subTopic|unsubTopic|getQueueBy[A-Za-z]+|d
 - 派送由寫入之 `.then/.catch` 內移至寫入成功之後:單一連線傳送失敗不再使整次 `pushQueue`／`modifyQueue` 回傳 `{ err }`(資料已寫入),改以 `error` 事件回報.
 
 ## Documentation
-To view documentation or get support, visit [docs](https://yuda-lyu.github.io/w-runqws/WRunqwsServer.html).
+To view documentation or get support, visit [docs](https://yuda-lyu.github.io/w-runq-ws/WRunqwsServer.html).

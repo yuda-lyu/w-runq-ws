@@ -1,4 +1,4 @@
-//真實資料庫之端對端: 測試自建MongoDB容器(docker, 名稱w-runqws-test-開頭, 測完移除), 真WRunqwsServer與真WRunqwsClient之完整流程
+//真實資料庫之端對端: 測試自建MongoDB容器(docker, 名稱w-runq-ws-test-開頭, 測完移除), 真WRunqwsServer與真WRunqwsClient之完整流程
 //推佇列 -> 多個訂閱者收到 -> 一方退訂後只有另一方收到 -> 改佇列 -> 派送並寫入資料庫; 流程在子行程(tools/mongoFlowChild.mjs)執行, 本檔斷言其輸出
 //規格出處: sgud/rule/rulebook.md R1~R3、R5(以真資料庫驗證假資料庫測試所涵蓋之路徑)
 import assert from 'assert'
@@ -7,7 +7,7 @@ import path from 'path'
 import { startContainer, stopContainer } from './tools/mongoContainer.mjs'
 
 
-let ctName = `w-runqws-test-mongo-${process.pid}`
+let ctName = `w-runq-ws-test-mongo-${process.pid}`
 
 
 describe('api-mongo-flow', function() {

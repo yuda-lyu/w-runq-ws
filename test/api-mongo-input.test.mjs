@@ -1,5 +1,5 @@
 //真實資料庫(MongoDB運算子於此才有意義): 傳入之物件型id、ids、find、topic不得擴大查詢或刪除之命中; modifyQueue不得新增無主題之列
-//測試自建MongoDB容器(docker, 名稱w-runqws-test-開頭, 測完移除); 伺服端為本套件之src(環境變數RQ_SERVER_SRC可指定改前副本)
+//測試自建MongoDB容器(docker, 名稱w-runq-ws-test-開頭, 測完移除); 伺服端為本套件之src(環境變數RQ_SERVER_SRC可指定改前副本)
 //規格出處: sgud/rule/rulebook.md R3、R9、R10
 import assert from 'assert'
 import mongodb from 'mongodb'
@@ -9,7 +9,7 @@ import { importServerReal } from './tools/fakeDbHook.mjs'
 import { startServer } from './tools/serverHarness.mjs'
 
 
-let ctName = `w-runqws-test-input-${process.pid}`
+let ctName = `w-runq-ws-test-input-${process.pid}`
 
 let SEED = () => [
     { topic: 't1', id: 'q1', input: 'in1', output: null, state: 'ready' },

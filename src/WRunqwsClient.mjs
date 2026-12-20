@@ -2,7 +2,7 @@ import cloneDeep from 'lodash-es/cloneDeep.js'
 import get from 'lodash-es/get.js'
 import queue from 'wsemi/src/queue.mjs'
 import isPlainObj from 'wsemi/src/isPlainObj.mjs'
-import WConverwsClient from 'w-converws/src/WConverwsClient.mjs'
+import WConverwsClient from 'w-conver-ws/src/WConverwsClient.mjs'
 
 
 //傳輸層以JSON序列化, 會把部分條件值改寫成放寬或改變命中者, 而伺服端只看得到改寫後之值, 故此類於用戶端送出前拒收(其餘形態由伺服端檢查)
@@ -50,13 +50,13 @@ const N_INFLIGHT = 16
 /**
  * 建立WebSocket使用者(Node.js與Browser)端物件
  *
- * Inherit: {@link https://yuda-lyu.github.io/w-converws/WConverwsClient.html WConverwsClient}
+ * Inherit: {@link https://yuda-lyu.github.io/w-conver-ws/WConverwsClient.html WConverwsClient}
  *
  * 伺服器以pushTo派送之佇列資料由'serverPush'事件(ctx.mode為'deliver')收到，本物件依序放入待處理列，以queueChange事件交給使用端；廣播(ctx.mode為'broadcast')不入列。
  * 各佇列操作函數回傳之Promise，於傳輸層失敗(斷線、逾時、驗證未過、伺服器忙碌等)時reject固定詞彙字串；伺服端處理結果(含{ err })仍以resolve回傳。
  * 各佇列操作函數同時送出至多16筆(尚未回覆者)，超出者依呼叫順序等候，故大量併發呼叫不會超過伺服器每連線之請求名額(opt.maxInflightPerConn，預設64；伺服器調低時須不小於32)；傳輸層之閒置逾時自實際送出起算。
  *
- * @see {@link https://yuda-lyu.github.io/w-converws/WConverwsClient.html WConverwsClient}
+ * @see {@link https://yuda-lyu.github.io/w-conver-ws/WConverwsClient.html WConverwsClient}
  *
  * @class
  * @param {Object} [opt={}] 輸入設定物件，預設{}，未列者同WConverwsClient(如tokenType、reconnection、timeout)
@@ -66,7 +66,7 @@ const N_INFLIGHT = 16
  * @returns {Object} 回傳通訊物件，可監聽事件connOpen、connClose、connReconnect、error、serverPush、queueChange，可執行函數pushQueue、modifyQueue、subTopic、unsubTopic、getQueueByTopic、getQueueByID、getQueueByIDs、getQueueByMatches、delQueueByTopic、delQueueByID、delQueueByIDs、delQueueByMatches、execute、push、close
  * @example
  *
- * import WRunqwsClient from 'w-runqws/dist/w-runqws-client.umd.js'
+ * import WRunqwsClient from 'w-runq-ws/dist/w-runqws-client.umd.js'
  *
  * let opt = {
  *     url: 'ws://localhost:8080',

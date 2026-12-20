@@ -75,7 +75,7 @@
     
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>建立WebSocket使用者(Node.js與Browser)端物件</p>
-<p>Inherit: <a href="https://yuda-lyu.github.io/w-converws/WConverwsClient.html">WConverwsClient</a></p>
+<p>Inherit: <a href="https://yuda-lyu.github.io/w-conver-ws/WConverwsClient.html">WConverwsClient</a></p>
 <p>伺服器以pushTo派送之佇列資料由'serverPush'事件(ctx.mode為'deliver')收到，本物件依序放入待處理列，以queueChange事件交給使用端；廣播(ctx.mode為'broadcast')不入列。
 各佇列操作函數回傳之Promise，於傳輸層失敗(斷線、逾時、驗證未過、伺服器忙碌等)時reject固定詞彙字串；伺服端處理結果(含{ err })仍以resolve回傳。
 各佇列操作函數同時送出至多16筆(尚未回覆者)，超出者依呼叫順序等候，故大量併發呼叫不會超過伺服器每連線之請求名額(opt.maxInflightPerConn，預設64；伺服器調低時須不小於32)；傳輸層之閒置逾時自實際送出起算。</p></li></ul></dd>
@@ -118,7 +118,7 @@
     <dt class="tag-see">See:</dt>
     <dd class="tag-see">
         <ul>
-            <li><a href="https://yuda-lyu.github.io/w-converws/WConverwsClient.html">WConverwsClient</a></li>
+            <li><a href="https://yuda-lyu.github.io/w-conver-ws/WConverwsClient.html">WConverwsClient</a></li>
         </ul>
     </dd>
     
@@ -138,7 +138,7 @@
 
     <h5 class="h5-examples">Example</h5>
     
-    <pre class="prettyprint"><code>import WRunqwsClient from 'w-runqws/dist/w-runqws-client.umd.js'let opt = {    url: 'ws://localhost:8080',    //getToken: () => 'my-token', //伺服器以verifyConn驗證身分時給}let missionTopic = 'parser|texts'//newlet wo = new WRunqwsClient(opt)wo.on('connOpen', function() {    console.log('client nodejs[port:8080]: connOpen')    // //delQueueByTopic    // wo.delQueueByTopic(missionTopic)    //     .then(function(msg) {    //         console.log('delQueueByTopic', msg)    //     })    //subTopic    wo.subTopic(missionTopic)    function addMission(n) {        //input        let input = '#' + n        //option        let option = {}        //pushQueue        wo.pushQueue(missionTopic, input, option)    }    //mission    let n = 0    let t = setInterval(function() {        n += 1        addMission(n)        if (n === 10) {            clearInterval(t)        }    }, 50)})wo.on('connClose', function(reason) {    console.log('client nodejs[port:8080]: connClose', reason)})wo.on('connReconnect', function() {    console.log('client nodejs[port:8080]: connReconnect')})wo.on('error', function(msg) {    console.log('client nodejs[port:8080]: error', msg)})wo.on('serverPush', function(data, ctx) {    //console.log('client nodejs[port:8080]: serverPush', ctx.mode, data)})wo.on('queueChange', function(topic, id, input, output, state, cb) {    //console.log('client nodejs[port:8080]: queueChange', topic, id, input, output, state)    console.log('queueChange', input, output, state)    //ready queue    if (topic === missionTopic &amp;&amp; state === 'ready') {        setTimeout(function() {            //output            output = 'done(' + input.replace('#', '') + ')'            //state            state = 'finish'            //modifyQueue            wo.modifyQueue(topic, id, input, output, state)            //cb            cb()        }, 1000)    }    else {        cb()    }})</code></pre>
+    <pre class="prettyprint"><code>import WRunqwsClient from 'w-runq-ws/dist/w-runqws-client.umd.js'let opt = {    url: 'ws://localhost:8080',    //getToken: () => 'my-token', //伺服器以verifyConn驗證身分時給}let missionTopic = 'parser|texts'//newlet wo = new WRunqwsClient(opt)wo.on('connOpen', function() {    console.log('client nodejs[port:8080]: connOpen')    // //delQueueByTopic    // wo.delQueueByTopic(missionTopic)    //     .then(function(msg) {    //         console.log('delQueueByTopic', msg)    //     })    //subTopic    wo.subTopic(missionTopic)    function addMission(n) {        //input        let input = '#' + n        //option        let option = {}        //pushQueue        wo.pushQueue(missionTopic, input, option)    }    //mission    let n = 0    let t = setInterval(function() {        n += 1        addMission(n)        if (n === 10) {            clearInterval(t)        }    }, 50)})wo.on('connClose', function(reason) {    console.log('client nodejs[port:8080]: connClose', reason)})wo.on('connReconnect', function() {    console.log('client nodejs[port:8080]: connReconnect')})wo.on('error', function(msg) {    console.log('client nodejs[port:8080]: error', msg)})wo.on('serverPush', function(data, ctx) {    //console.log('client nodejs[port:8080]: serverPush', ctx.mode, data)})wo.on('queueChange', function(topic, id, input, output, state, cb) {    //console.log('client nodejs[port:8080]: queueChange', topic, id, input, output, state)    console.log('queueChange', input, output, state)    //ready queue    if (topic === missionTopic &amp;&amp; state === 'ready') {        setTimeout(function() {            //output            output = 'done(' + input.replace('#', '') + ')'            //state            state = 'finish'            //modifyQueue            wo.modifyQueue(topic, id, input, output, state)            //cb            cb()        }, 1000)    }    else {        cb()    }})</code></pre>
 
 
 
@@ -2590,7 +2590,7 @@ topic須為非空字串，無效時resolve為{ err: 'invalid topic: must be a no
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Sun Dec 20 2026 05:36:15 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Sun Dec 20 2026 16:29:15 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>

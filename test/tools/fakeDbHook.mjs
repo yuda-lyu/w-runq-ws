@@ -8,7 +8,7 @@ import path from 'path'
 
 let REAL = 'w-orm-mongodb/src/WOrmMongodb.mjs'
 let FAKE_URL = pathToFileURL(path.resolve(import.meta.dirname, 'fakeWorm.mjs')).href
-let REAL_WS = 'w-converws/src/WConverwsServer.mjs'
+let REAL_WS = 'w-conver-ws/src/WConverwsServer.mjs'
 let SPY_WS_URL = pathToFileURL(path.resolve(import.meta.dirname, 'spyConverwsServer.mjs')).href
 
 

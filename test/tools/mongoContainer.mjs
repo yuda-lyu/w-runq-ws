@@ -1,4 +1,4 @@
-//測試自行創建docker容器供MongoDB服務, 測試結束即銷毀(容器名以w-runqws-test-開頭), 故僅需環境已安裝docker與mongo:8映像
+//測試自行創建docker容器供MongoDB服務, 測試結束即銷毀(容器名以w-runq-ws-test-開頭), 故僅需環境已安裝docker與mongo:8映像
 //以陣列傳參不經shell; 移除一律docker rm -f -v(連同映像宣告之匿名volume); 只操作本測試自建之容器
 import net from 'net'
 import mongodb from 'mongodb'
@@ -56,13 +56,13 @@ let probeReady = async (port) => {
 /**
  * 起容器
  *
- * @param {String} name 輸入容器名稱, 須以w-runqws-test-開頭
+ * @param {String} name 輸入容器名稱, 須以w-runq-ws-test-開頭
  * @returns {Promise} resolve為{ url, port }
  */
 async function startContainer(name) {
 
-    if (!name.startsWith('w-runqws-test-')) {
-        throw new Error('container name must start with w-runqws-test-')
+    if (!name.startsWith('w-runq-ws-test-')) {
+        throw new Error('container name must start with w-runq-ws-test-')
     }
 
     //check docker

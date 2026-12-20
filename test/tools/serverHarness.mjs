@@ -109,7 +109,7 @@ async function startServer(WRunqwsServer, opt = {}) {
 }
 
 
-//emitExec, 以execute事件直接驅動伺服端(與w-converws交給監聽者之參數同形), resolve為pm落定之值
+//emitExec, 以execute事件直接驅動伺服端(與w-conver-ws交給監聽者之參數同形), resolve為pm落定之值
 function emitExec(wcs, func, input, ctx) {
     return new Promise((resolve, reject) => {
         wcs.emit('execute', func, input, { resolve, reject }, ctx)

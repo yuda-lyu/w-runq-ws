@@ -1,6 +1,6 @@
-//w-converws公開用戶端之薄包裝, 供伺服端測試精確控制每一條連線(不經WRunqwsClient之佇列, 且不自動重連)
+//w-conver-ws公開用戶端之薄包裝, 供伺服端測試精確控制每一條連線(不經WRunqwsClient之佇列, 且不自動重連)
 //可送execute取回結果, 依ctx.mode分別記錄收到之派送(deliver)與廣播(broadcast), 可主動關閉連線
-import WConverwsClient from 'w-converws/src/WConverwsClient.mjs'
+import WConverwsClient from 'w-conver-ws/src/WConverwsClient.mjs'
 
 
 let delay = (ms) => {

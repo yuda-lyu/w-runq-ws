@@ -1,4 +1,4 @@
-//訂閱登記表(連線×主題)之行為: 真w-converws伺服器、真用戶端, 資料庫為記憶體假實作(見tools/fakeDbHook.mjs)
+//訂閱登記表(連線×主題)之行為: 真w-conver-ws伺服器、真用戶端, 資料庫為記憶體假實作(見tools/fakeDbHook.mjs)
 //規格出處: sgud/rule/rulebook.md R1、R2(訂閱由本庫自有之登記表以連線(clientId)×主題為單位管理)
 import assert from 'assert'
 import { importServer } from './tools/fakeDbHook.mjs'
@@ -371,7 +371,7 @@ describe('api-sub-registry', function() {
 })
 
 
-//以合成之connChange事件(與w-converws交給監聽者之參數同形)驅動登記表之移除邏輯; 合成事件會改變夾具所記之在線清單, 故每案各用獨立之伺服器
+//以合成之connChange事件(與w-conver-ws交給監聽者之參數同形)驅動登記表之移除邏輯; 合成事件會改變夾具所記之在線清單, 故每案各用獨立之伺服器
 describe('api-sub-registry(connChange合成事件)', function() {
 
     let WRunqwsServer = null

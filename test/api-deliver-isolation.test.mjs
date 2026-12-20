@@ -540,7 +540,7 @@ describe('api-deliver-isolation', function() {
             assert.strictEqual(recv(B, tp).length, 1)
             assert.ok(logs.length >= 1, '拋錯之監聽者由安全出口輸出摘要')
             assert.ok(JSON.stringify(logs).indexOf(SECRET) < 0, '輸出不含酬載與拋出值')
-            assert.ok(logs.some((a) => typeof a[0] === 'string' && a[0].indexOf('[wsemi w-runqws]') === 0), '輸出之label須帶本套件之tag(w-runqws), 以辨識來源')
+            assert.ok(logs.some((a) => typeof a[0] === 'string' && a[0].indexOf('[wsemi w-runq-ws]') === 0), '輸出之label須帶本套件之tag(w-runq-ws), 以辨識來源')
         })
 
     })
