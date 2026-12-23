@@ -1,16 +1,16 @@
 {
   "name": "w-runq-ws",
-  "version": "1.0.127",
+  "version": "1.0.128",
   "description": "經WebSocket派送並以MongoDB保存之任務佇列套件",
   "main": "dist/w-runqws-server.umd.js",
   "dependencies": {
-    "w-conver-ws": "^1.0.125",
-    "w-orm-mongodb": "^1.2.85",
+    "w-conver-ws": "^1.0.126",
+    "w-orm-mongodb": "^1.2.86",
     "ws": "^8.23.2",
-    "wsemi": "^1.9.120"
+    "wsemi": "^1.9.124"
   },
   "devDependencies": {
-    "w-package-tools": "^1.1.41"
+    "w-package-tools": "^1.1.42"
   },
   "scripts": {
     "test": "mocha --parallel \"test/*.test.mjs\" --timeout 180000",
