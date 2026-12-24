@@ -122,7 +122,7 @@ describe('api-mongo-input', function() {
         assert.strictEqual((await db.select({ id: 'q1' }))[0].output, null)
     })
 
-    it('pushQueue: 唯一索引衝突(ORM回nInserted:0而不reject)回錯、不派送、不新增', async function() {
+    it('pushQueue: 唯一索引衝突(ORM回nInserted:0或以code 11000 reject)回錯、不派送、不新增', async function() {
         let client = new mongodb.MongoClient(url)
         try {
             await client.db('wrunqws_test').collection('queues_uniq').createIndex({ topic: 1 }, { unique: true })

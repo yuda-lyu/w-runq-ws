@@ -37,7 +37,7 @@ const ERR_NOT_FOUND = 'can not find id'
 const ERR_TOPIC_MISMATCH = 'topic does not match id'
 const ERR_CONN = 'can not find connection'
 
-//寫入呼叫resolve而結果表示未寫入者(w-orm-mongodb之save逐筆ok:0、insert因唯一索引衝突而nInserted:0), 各站回固定詞彙, 不派送
+//寫入呼叫resolve而結果表示未寫入者(w-orm-mongodb之save逐筆ok:0、insert因主鍵已存在而nInserted:0), 各站回固定詞彙, 不派送
 const ERR_PUSH = 'can not push queue'
 const ERR_MODIFY = 'can not modify queue'
 const ERR_DEL_TOPIC = 'can not delete queue by topic'
@@ -432,8 +432,8 @@ function WRunqwsServer(opt = {}) {
                 .catch(function(msg) {
                     //console.log('pushQueue catch', msg)
 
-                    //_output
-                    _output = { err: msg }
+                    //_output, 唯一索引衝突(MongoDB錯誤碼11000)即未插入, 回固定詞彙, 不轉發含索引名與鍵值之訊息
+                    _output = { err: get(msg, 'code') === 11000 ? ERR_PUSH : msg }
 
                 })
 

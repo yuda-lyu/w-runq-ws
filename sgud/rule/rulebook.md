@@ -138,9 +138,9 @@
 
   無命中之刪除(`nDeleted`為0、`ok`為1)為成功.
   寫入不確認(`mongoUrl`之查詢參數`w`恰為`0`,鍵不分大小寫;旗標`bAck`為false)者,驅動不回報寫入結果(`nInserted`、`n`恆為0),此二數不列入判定(`ok`仍判),照成功處理並派送;據以判失敗會使已寫入者回錯而不派送.寫入確認等級只能由`mongoUrl`給(ORM以`new MongoClient(url)`建立).
-- 依`w-orm-mongodb`1.2.80(`node_modules/w-orm-mongodb/src/WOrmMongodb.mjs`):`insert`回`{ n, nInserted, ok: 1 }`,唯一索引衝突者略過該筆、`nInserted`減少而不reject(約第964～1011行),其他錯誤reject(約第1041行);`save`回與輸入等長之逐筆陣列`{ n, nInserted, nModified, ok, err? }`,本筆不合格(NUL、孤立代理字元)或`updateOne`失敗者`ok`為0而不reject(約第1286～1296、1369～1385行),整批性錯誤reject(約第1534行);`delAll`回`{ n, nDeleted, ok: 1 }`,失敗一律reject(約第1756～1796行,無逐筆失敗形態).升版時須重核.
-- ORM以reject回報之失敗仍回`{ err: 其訊息 }`(本規則未變更).
-- 站點全集盤點:`git grep -nE "worm\.(insert|save|delAll)\(" -- src/WRunqwsServer.mjs`:預期6處(`insert`1、`save`1、`delAll`4);新增寫入呼叫須入上表.`git grep -nE "ERR_(PUSH|MODIFY|DEL_)" -- src/WRunqwsServer.mjs`:預期12行(宣告6、使用6).`git grep -nE "\bbAck\b" -- src/WRunqwsServer.mjs`:預期4行(註解1、宣告1、`pushQueue`與`modifyQueue`各1).
+- 依`w-orm-mongodb`1.2.80(`node_modules/w-orm-mongodb/src/WOrmMongodb.mjs`):`insert`回`{ n, nInserted, ok: 1 }`,唯一索引衝突者略過該筆、`nInserted`減少而不reject(約第964～1011行;1.2.88起只有主鍵已存在者略過,其他唯一索引衝突改為reject),其他錯誤reject(約第1041行);`save`回與輸入等長之逐筆陣列`{ n, nInserted, nModified, ok, err? }`,本筆不合格(NUL、孤立代理字元)或`updateOne`失敗者`ok`為0而不reject(約第1286～1296、1369～1385行),整批性錯誤reject(約第1534行);`delAll`回`{ n, nDeleted, ok: 1 }`,失敗一律reject(約第1756～1796行,無逐筆失敗形態).升版時須重核.
+- ORM以reject回報之失敗仍回`{ err: 其訊息 }`,唯`pushQueue`之`insert`以`code === 11000`(唯一索引衝突,即未插入)reject者回`can not push queue`:`w-orm-mongodb`1.2.87以前該情形為`nInserted`減少而不reject,其後改為reject,兩種皆須得相同結果;其訊息含索引名與鍵值,不轉發.
+- 站點全集盤點:`git grep -nE "worm\.(insert|save|delAll)\(" -- src/WRunqwsServer.mjs`:預期6處(`insert`1、`save`1、`delAll`4);新增寫入呼叫須入上表.`git grep -nE "ERR_(PUSH|MODIFY|DEL_)" -- src/WRunqwsServer.mjs`:預期13行(宣告6、使用7).`git grep -nE "\bbAck\b" -- src/WRunqwsServer.mjs`:預期4行(註解1、宣告1、`pushQueue`與`modifyQueue`各1).
 - 判準:已套.
 - 測試:`test/api-write-result.test.mjs`(假資料庫之各站未寫入結果、部分失敗、無命中仍成功、`mongoUrl`之`w`各寫法);`test/api-mongo-input.test.mjs`(真實資料庫:`output`含NUL鍵、`topic`唯一索引衝突、`w=0`下照寫入照派送).
 

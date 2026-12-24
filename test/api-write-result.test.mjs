@@ -1,5 +1,5 @@
 //寫入類呼叫resolve而結果表示未寫入者: 回該站固定詞彙之{ err }(不轉發ORM訊息), 不派送
-//ORM失敗以reject回報者沿用{ err }(見api-input-validate、api-deliver-isolation)
+//ORM失敗以reject回報者沿用{ err }(見api-input-validate、api-deliver-isolation), 唯pushQueue之唯一索引衝突(code為11000)回固定詞彙
 //規格出處: sgud/rule/rulebook.md R11
 import assert from 'assert'
 import { importServer } from './tools/fakeDbHook.mjs'
@@ -36,6 +36,7 @@ describe('api-write-result', function() {
     beforeEach(async function() {
         st.rows = SEED()
         st.resultNext = {}
+        st.failNext = {}
         C = await h.connect()
         S = await h.connect()
         await S.exec('subTopic', { topic: 't1' })
@@ -60,6 +61,23 @@ describe('api-write-result', function() {
             assert.deepStrictEqual(await C.exec('pushQueue', { topic: 't1', input: 'x' }), { err: 'can not push queue' })
 
             await notDelivered()
+        })
+    }
+
+    //w-orm-mongodb自1.2.88起以reject回報唯一索引衝突; code非數字11000者屬其他失敗, 沿用其訊息
+    for (let [label, code, err] of [
+        ['11000(唯一索引衝突)回can not push queue', 11000, 'can not push queue'],
+        ['11600(其他錯誤)回其訊息', 11600, SENT],
+        ['字串11000回其訊息', '11000', SENT],
+        ['未帶code回其訊息', undefined, SENT],
+    ]) {
+        it(`pushQueue: insert以code ${label}, 不派送`, async function() {
+            st.failNext.insert = code === undefined ? SENT : { code, toJSON: () => SENT }
+
+            assert.deepStrictEqual(await C.exec('pushQueue', { topic: 't1', input: 'x' }), { err })
+
+            await notDelivered()
+            assert.deepStrictEqual(st.rows.filter((r) => r.topic === 't1').map((r) => r.id), ['q1', 'q2'], '不得新增')
         })
     }
 

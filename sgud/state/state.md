@@ -19,13 +19,15 @@
 | 用戶端之佇列函數 | 已完成:十二個函數經同時至多16筆之閘送出(依呼叫順序等候,呼叫當下深拷貝輸入);傳輸失敗以reject回報;提供`close` | R8 | `test/api-client.test.mjs` |
 | 真實資料庫端對端 | 已完成:`docker`之`MongoDB`容器 + 真實用戶端 | R5 | `test/api-mongo-flow.test.mjs` |
 
-最近一次驗證:2026-12-17,`npm test`512 passing、0 failing、0 pending(最終樹連跑3次,另`--no-parallel`一次相同),`eslint`(`src`、`test`、`toolg`)0問題;版本`w-conver-ws`1.0.119、`wsemi`1.9.116、`w-orm-mongodb`1.2.80,本套件`package.json`版本1.0.119未改.用戶端檢查與寫入判讀之改動行機械變異136個(不含需`docker`之2個測試檔)全數轉殺.`test/api-mongo-flow.test.mjs`、`test/api-mongo-input.test.mjs`需`docker`.
+最近一次驗證:2026-12-24,`npm test` 516 passing、0 failing(wsemi 1.9.126、w-orm-mongodb 1.2.87).
+
+前一次:2026-12-17,`npm test`512 passing、0 failing、0 pending(最終樹連跑3次,另`--no-parallel`一次相同),`eslint`(`src`、`test`、`toolg`)0問題;版本`w-conver-ws`1.0.119、`wsemi`1.9.116、`w-orm-mongodb`1.2.80,本套件`package.json`版本1.0.119未改.用戶端檢查與寫入判讀之改動行機械變異136個(不含需`docker`之2個測試檔)全數轉殺.`test/api-mongo-flow.test.mjs`、`test/api-mongo-input.test.mjs`需`docker`.
 
 ## 已知缺口與待辦
 
 - `modifyQueue`每次多一次資料庫讀取(`w-orm-mongodb`每個操作各建一次連線),延遲增幅未量測.
 - 傳輸改寫之檢查只在`WRunqwsClient`:直接以`w-conver-ws`用戶端呼叫者,`find`中值為`undefined`之鍵仍被移除而條件放寬(R9).
-- 資料庫以例外回報之寫入失敗仍回其訊息之`{ err }`(固定詞彙只用於`resolve`而未寫入者,R11);寫入結果失敗之原因伺服端不另記錄.
+- 資料庫以例外回報之寫入失敗仍回其訊息之`{ err }`(固定詞彙只用於`resolve`而未寫入者與`pushQueue`之唯一索引衝突,R11);寫入結果失敗之原因伺服端不另記錄.
 - `mongoUrl`帶`w=0`者,未插入與讀取後被刪除無從得知,照回`'success'`並派送(R11).
 - 用戶端之`find`僅含自身屬性之類別實例雖可原樣送達,亦拒收(R9;是否改為放行待裁示).
 - 權限模型(哪個連線可操作哪個主題或哪筆資料)不在本套件:通過`verifyConn`者可呼叫全部佇列函數、操作任意主題.
