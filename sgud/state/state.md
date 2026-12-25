@@ -19,7 +19,7 @@
 | 用戶端之佇列函數 | 已完成:十二個函數經同時至多16筆之閘送出(依呼叫順序等候,呼叫當下深拷貝輸入);傳輸失敗以reject回報;提供`close` | R8 | `test/api-client.test.mjs` |
 | 真實資料庫端對端 | 已完成:`docker`之`MongoDB`容器 + 真實用戶端 | R5 | `test/api-mongo-flow.test.mjs` |
 
-最近一次驗證:2026-12-24,`npm test` 516 passing、0 failing(wsemi 1.9.126、w-orm-mongodb 1.2.87).
+最近一次驗證:2026-12-26,`npm test` 516 passing、0 failing;程式未改,只升依賴:`ws` 8.23.4(該套件之安全修正)、`w-conver-ws` 1.0.127、`w-orm-mongodb` 1.2.88、`wsemi` 1.9.127.
 
 前一次:2026-12-17,`npm test`512 passing、0 failing、0 pending(最終樹連跑3次,另`--no-parallel`一次相同),`eslint`(`src`、`test`、`toolg`)0問題;版本`w-conver-ws`1.0.119、`wsemi`1.9.116、`w-orm-mongodb`1.2.80,本套件`package.json`版本1.0.119未改.用戶端檢查與寫入判讀之改動行機械變異136個(不含需`docker`之2個測試檔)全數轉殺.`test/api-mongo-flow.test.mjs`、`test/api-mongo-input.test.mjs`需`docker`.
 
