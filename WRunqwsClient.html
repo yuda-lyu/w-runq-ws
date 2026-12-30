@@ -76,15 +76,17 @@
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>建立WebSocket使用者(Node.js與Browser)端物件</p>
 <p>Inherit: <a href="https://yuda-lyu.github.io/w-conver-ws/WConverwsClient.html">WConverwsClient</a></p>
-<p>伺服器以pushTo派送之佇列資料由'serverPush'事件(ctx.mode為'deliver')收到，本物件依序放入待處理列，以queueChange事件交給使用端；廣播(ctx.mode為'broadcast')不入列。
-各佇列操作函數回傳之Promise，於傳輸層失敗(斷線、逾時、驗證未過、伺服器忙碌等)時reject固定詞彙字串；伺服端處理結果(含{ err })仍以resolve回傳。
-各佇列操作函數同時送出至多16筆(尚未回覆者)，超出者依呼叫順序等候，故大量併發呼叫不會超過伺服器每連線之請求名額(opt.maxInflightPerConn，預設64；伺服器調低時須不小於32)；傳輸層之閒置逾時自實際送出起算。</p></li></ul></dd>
+<p>伺服器以pushTo派送之佇列資料由'serverPush'事件(ctx.mode為'deliver')收到，本物件於當下取快照依序放入待處理列，以queueChange事件交給使用端(見onQueueChange)；廣播(ctx.mode為'broadcast')不入列。
+各佇列操作函數回傳之Promise，於傳輸層失敗(斷線、逾時、驗證未過、伺服器忙碌等)或傳入值不可序列化時reject固定詞彙字串；傳入值不合條件與伺服端處理結果之{ err }仍以resolve回傳。
+傳入之topic、id、state、ids之元素與find之字串值含NUL或孤立代理碼元者，於送出前即resolve為{ err: 'invalid topic: must not contain NUL or lone surrogates' }等固定詞彙(與伺服端同)，不送出。</p>
+<p>opt未給或為null者全部取預設，其餘非一般物件於建構時拋錯；url未給(含null)取預設，給了而無效者於建構時同步拋錯(固定詞彙，不含給定值)。</p>
+<p>各佇列操作函數同時送出至多16筆(尚未回覆者)，超出者依呼叫順序等候，故大量併發呼叫不會超過伺服器每連線之請求名額(opt.maxInflightPerConn，預設64；伺服器調低時須不小於32)；傳輸層之閒置逾時自實際送出起算。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line160">line 160</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line234">line 234</a>
     </li></ul></dd>
     
 
@@ -268,7 +270,7 @@
                 </td>
             
 
-            <td class="description last"><p>輸入WebSocket伺服器ws網址，預設為'ws://localhost:8080'</p></td>
+            <td class="description last"><p>輸入WebSocket伺服器ws網址，須為ws:或wss:之絕對網址且不含片段(#)，預設為'ws://localhost:8080'</p></td>
         </tr>
 
     
@@ -346,7 +348,7 @@
                 </td>
             
 
-            <td class="description last"><p>輸入同時處理中之佇列數上限(0為不限)，queueChange之第6個參數cb呼叫後才交下一筆</p></td>
+            <td class="description last"><p>輸入同時處理中之佇列數上限(0為不限)，queueChange之第6個參數cb呼叫後才交下一筆，須為不小於0之整數，無效者取預設0</p></td>
         </tr>
 
     
@@ -437,13 +439,17 @@
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>監聽佇列變更事件</p></li></ul></dd>
+    <dd class="tag-description"><ul class="dummy"><li><p>監聽佇列變更事件</p>
+<p>監聽函數以(topic, id, input, output, state, cb)呼叫。opt.takeNumLimit大於0時，每筆處理完須呼叫cb才釋放名額而交下一筆；cb對每筆只生效一次。
+監聽函數同步拋錯或其回傳之Promise被拒絕時，視同該筆處理完而釋放名額(該筆不重新交付)，並以error事件{ msg: 'queueChange listener threw', err }通報，err為其所拋之值；無error監聽者時改以opt.funLog輸出(標示、安全摘要、遮罩後之錯誤內容)，未給funLog則以console.error輸出安全摘要(opt.logDetail為true時改為遮罩後之錯誤內容)。
+多個監聽函數共用同一個cb，先登記者同步拋錯時其後者不會收到該筆；無監聽函數時收到之資料不保留。
+同一筆資料，有名額時本事件先於使用端所掛之serverPush監聽函數，因名額已滿而等候者則晚於它。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line550">line 550</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line709">line 709</a>
     </li></ul></dd>
     
 
@@ -490,7 +496,7 @@
 
     <h5 class="h5-examples">Example</h5>
     
-    <pre class="prettyprint"><code>wo.on('queueChange', function() {    ...})</code></pre>
+    <pre class="prettyprint"><code>wo.on('queueChange', function(topic, id, input, output, state, cb) {    ...    cb()})</code></pre>
 
 
 
@@ -517,7 +523,7 @@
 
     
 
-    <h4 class="name" id="~delQueueByID"><span class="type-signature type-signature-inner">(inner) </span>delQueueByID<span class="signature">(id)</span><span class="type-signature"></span></h4>
+    <h4 class="name" id="~delQueueByID"><span class="type-signature type-signature-inner">(inner) </span>delQueueByID<span class="signature">(id)</span><span class="type-signature"> &rarr; {Promise}</span></h4>
 
     
 
@@ -528,13 +534,13 @@
     
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>由佇列id刪除佇列</p>
-<p>id須為非空字串，無效時resolve為{ err: 'invalid id: must be a non-empty string' }，不刪除。</p></li></ul></dd>
+<p>id須為不含NUL與孤立代理碼元之非空字串，否則resolve為{ err: 'invalid id: ...' }，不刪除。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line492">line 492</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line642">line 642</a>
     </li></ul></dd>
     
 
@@ -645,6 +651,29 @@
 
 
 
+<h5 class="h5-returns">Returns:</h5>
+
+        
+<div class="param-desc">
+    <p>回傳Promise，成功(含無命中)resolve為'success'，條件不合或資料庫失敗resolve為{ err }；傳輸層失敗(斷線、逾時、驗證未過等)時reject固定詞彙字串</p>
+</div>
+
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">Promise</span>
+
+
+
+    </dd>
+</dl>
+
+    
 
 
 
@@ -653,7 +682,7 @@
 
     
 
-    <h4 class="name" id="~delQueueByIDs"><span class="type-signature type-signature-inner">(inner) </span>delQueueByIDs<span class="signature">(ids)</span><span class="type-signature"></span></h4>
+    <h4 class="name" id="~delQueueByIDs"><span class="type-signature type-signature-inner">(inner) </span>delQueueByIDs<span class="signature">(ids)</span><span class="type-signature"> &rarr; {Promise}</span></h4>
 
     
 
@@ -664,13 +693,14 @@
     
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>由佇列id陣列刪除佇列</p>
-<p>ids須為非空字串之陣列(否則resolve為{ err: 'invalid ids: must be an array of non-empty strings' })，不刪除任何一筆；空陣列為成功之無作為。</p></li></ul></dd>
+<p>ids須為不含NUL與孤立代理碼元之非空字串陣列(否則resolve為{ err: 'invalid ids: ...' }，不刪除任何一筆)；空陣列為成功之無作為。
+每500個id為一批依序刪除(無交易)，任一批失敗即停止並resolve為{ err: 'can not delete queue by ids' }：先前各批已刪，失敗之該批可能已刪一部分，其後各批未執行。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line513">line 513</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line665">line 665</a>
     </li></ul></dd>
     
 
@@ -781,6 +811,29 @@
 
 
 
+<h5 class="h5-returns">Returns:</h5>
+
+        
+<div class="param-desc">
+    <p>回傳Promise，成功(含無命中)resolve為'success'，條件不合或資料庫失敗resolve為{ err }；傳輸層失敗(斷線、逾時、驗證未過等)時reject固定詞彙字串</p>
+</div>
+
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">Promise</span>
+
+
+
+    </dd>
+</dl>
+
+    
 
 
 
@@ -789,7 +842,7 @@
 
     
 
-    <h4 class="name" id="~delQueueByMatches"><span class="type-signature type-signature-inner">(inner) </span>delQueueByMatches<span class="signature">(find)</span><span class="type-signature"></span></h4>
+    <h4 class="name" id="~delQueueByMatches"><span class="type-signature type-signature-inner">(inner) </span>delQueueByMatches<span class="signature">(find)</span><span class="type-signature"> &rarr; {Promise}</span></h4>
 
     
 
@@ -801,13 +854,13 @@
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>由刪除條件刪除佇列</p>
 <p>find須為一般物件且至少一鍵(空物件不收，避免一次刪光)，鍵只收佇列欄位、值只收字串、數字、布林、null(不收物件、陣列與運算子)，否則resolve為{ err: 'invalid find: ...' }，不刪除。
-傳輸層會改寫之值(undefined、函數、Symbol、NaN、±Infinity、Invalid Date)、Symbol鍵與非一般物件(如類別實例)，於送出前即resolve為{ err: 'invalid find: ...' }，不送出、不刪除。</p></li></ul></dd>
+傳輸層會改寫之值(undefined、函數、Symbol、NaN、±Infinity、Invalid Date)、含NUL或孤立代理碼元之字串值、Symbol鍵與非一般物件(如類別實例)，於送出前即resolve為{ err: 'invalid find: ...' }，不送出、不刪除。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line535">line 535</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line688">line 688</a>
     </li></ul></dd>
     
 
@@ -918,6 +971,29 @@
 
 
 
+<h5 class="h5-returns">Returns:</h5>
+
+        
+<div class="param-desc">
+    <p>回傳Promise，成功(含無命中)resolve為'success'，條件不合或資料庫失敗resolve為{ err }；傳輸層失敗(斷線、逾時、驗證未過等)時reject固定詞彙字串</p>
+</div>
+
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">Promise</span>
+
+
+
+    </dd>
+</dl>
+
+    
 
 
 
@@ -926,7 +1002,7 @@
 
     
 
-    <h4 class="name" id="~delQueueByTopic"><span class="type-signature type-signature-inner">(inner) </span>delQueueByTopic<span class="signature">(topic)</span><span class="type-signature"></span></h4>
+    <h4 class="name" id="~delQueueByTopic"><span class="type-signature type-signature-inner">(inner) </span>delQueueByTopic<span class="signature">(topic)</span><span class="type-signature"> &rarr; {Promise}</span></h4>
 
     
 
@@ -937,13 +1013,13 @@
     
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>由訂閱主題刪除佇列</p>
-<p>topic須為非空字串，無效時resolve為{ err: 'invalid topic: must be a non-empty string' }，不刪除。</p></li></ul></dd>
+<p>topic須為不含NUL與孤立代理碼元之非空字串，否則resolve為{ err: 'invalid topic: ...' }，不刪除。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line471">line 471</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line620">line 620</a>
     </li></ul></dd>
     
 
@@ -1054,6 +1130,29 @@
 
 
 
+<h5 class="h5-returns">Returns:</h5>
+
+        
+<div class="param-desc">
+    <p>回傳Promise，成功(含無命中)resolve為'success'，條件不合或資料庫失敗resolve為{ err }；傳輸層失敗(斷線、逾時、驗證未過等)時reject固定詞彙字串</p>
+</div>
+
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">Promise</span>
+
+
+
+    </dd>
+</dl>
+
+    
 
 
 
@@ -1062,7 +1161,7 @@
 
     
 
-    <h4 class="name" id="~getQueueByID"><span class="type-signature type-signature-inner">(inner) </span>getQueueByID<span class="signature">(id)</span><span class="type-signature"></span></h4>
+    <h4 class="name" id="~getQueueByID"><span class="type-signature type-signature-inner">(inner) </span>getQueueByID<span class="signature">(id)</span><span class="type-signature"> &rarr; {Promise}</span></h4>
 
     
 
@@ -1073,13 +1172,13 @@
     
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>由佇列id取得佇列</p>
-<p>id須為非空字串，無效時resolve為{ err: 'invalid id: must be a non-empty string' }。</p></li></ul></dd>
+<p>id須為不含NUL與孤立代理碼元之非空字串，否則resolve為{ err: 'invalid id: ...' }。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line415">line 415</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line561">line 561</a>
     </li></ul></dd>
     
 
@@ -1190,6 +1289,29 @@
 
 
 
+<h5 class="h5-returns">Returns:</h5>
+
+        
+<div class="param-desc">
+    <p>回傳Promise，resolve為佇列物件之陣列(查無者為[])，條件不合或資料庫失敗resolve為{ err }；傳輸層失敗(斷線、逾時、驗證未過等)時reject固定詞彙字串</p>
+</div>
+
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">Promise</span>
+
+
+
+    </dd>
+</dl>
+
+    
 
 
 
@@ -1198,7 +1320,7 @@
 
     
 
-    <h4 class="name" id="~getQueueByIDs"><span class="type-signature type-signature-inner">(inner) </span>getQueueByIDs<span class="signature">(ids)</span><span class="type-signature"></span></h4>
+    <h4 class="name" id="~getQueueByIDs"><span class="type-signature type-signature-inner">(inner) </span>getQueueByIDs<span class="signature">(ids)</span><span class="type-signature"> &rarr; {Promise}</span></h4>
 
     
 
@@ -1209,13 +1331,13 @@
     
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>由佇列id陣列取得佇列</p>
-<p>ids須為非空字串之陣列(否則resolve為{ err: 'invalid ids: must be an array of non-empty strings' })，空陣列回[]。</p></li></ul></dd>
+<p>ids須為不含NUL與孤立代理碼元之非空字串陣列(否則resolve為{ err: 'invalid ids: ...' })，空陣列回[]。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line436">line 436</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line583">line 583</a>
     </li></ul></dd>
     
 
@@ -1326,6 +1448,29 @@
 
 
 
+<h5 class="h5-returns">Returns:</h5>
+
+        
+<div class="param-desc">
+    <p>回傳Promise，resolve為與ids逐一對應之陣列(重複之id亦同)，各元素為該id之佇列物件陣列(查無者為[])，條件不合或資料庫失敗resolve為{ err }；傳輸層失敗(斷線、逾時、驗證未過等)時reject固定詞彙字串</p>
+</div>
+
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">Promise</span>
+
+
+
+    </dd>
+</dl>
+
+    
 
 
 
@@ -1334,7 +1479,7 @@
 
     
 
-    <h4 class="name" id="~getQueueByMatches"><span class="type-signature type-signature-inner">(inner) </span>getQueueByMatches<span class="signature">(find)</span><span class="type-signature"></span></h4>
+    <h4 class="name" id="~getQueueByMatches"><span class="type-signature type-signature-inner">(inner) </span>getQueueByMatches<span class="signature">(find)</span><span class="type-signature"> &rarr; {Promise}</span></h4>
 
     
 
@@ -1346,13 +1491,13 @@
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>由查詢條件取得佇列</p>
 <p>find須為一般物件且至少一鍵，鍵只收佇列欄位、值只收字串、數字、布林、null(不收物件、陣列與運算子)，否則resolve為{ err: 'invalid find: ...' }。
-傳輸層會改寫之值(undefined、函數、Symbol、NaN、±Infinity、Invalid Date)、Symbol鍵與非一般物件(如類別實例)，於送出前即resolve為{ err: 'invalid find: ...' }，不送出。</p></li></ul></dd>
+傳輸層會改寫之值(undefined、函數、Symbol、NaN、±Infinity、Invalid Date)、含NUL或孤立代理碼元之字串值、Symbol鍵與非一般物件(如類別實例)，於送出前即resolve為{ err: 'invalid find: ...' }，不送出。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line458">line 458</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line606">line 606</a>
     </li></ul></dd>
     
 
@@ -1463,6 +1608,29 @@
 
 
 
+<h5 class="h5-returns">Returns:</h5>
+
+        
+<div class="param-desc">
+    <p>回傳Promise，resolve為佇列物件之陣列(查無者為[])，條件不合或資料庫失敗resolve為{ err }；傳輸層失敗(斷線、逾時、驗證未過等)時reject固定詞彙字串</p>
+</div>
+
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">Promise</span>
+
+
+
+    </dd>
+</dl>
+
+    
 
 
 
@@ -1471,7 +1639,7 @@
 
     
 
-    <h4 class="name" id="~getQueueByTopic"><span class="type-signature type-signature-inner">(inner) </span>getQueueByTopic<span class="signature">(topic)</span><span class="type-signature"></span></h4>
+    <h4 class="name" id="~getQueueByTopic"><span class="type-signature type-signature-inner">(inner) </span>getQueueByTopic<span class="signature">(topic)</span><span class="type-signature"> &rarr; {Promise}</span></h4>
 
     
 
@@ -1482,13 +1650,13 @@
     
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>由訂閱主題取得佇列</p>
-<p>topic須為非空字串，無效時resolve為{ err: 'invalid topic: must be a non-empty string' }。</p></li></ul></dd>
+<p>topic須為不含NUL與孤立代理碼元之非空字串，否則resolve為{ err: 'invalid topic: ...' }。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line394">line 394</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line539">line 539</a>
     </li></ul></dd>
     
 
@@ -1599,6 +1767,29 @@
 
 
 
+<h5 class="h5-returns">Returns:</h5>
+
+        
+<div class="param-desc">
+    <p>回傳Promise，resolve為佇列物件之陣列(查無者為[])，條件不合或資料庫失敗resolve為{ err }；傳輸層失敗(斷線、逾時、驗證未過等)時reject固定詞彙字串</p>
+</div>
+
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">Promise</span>
+
+
+
+    </dd>
+</dl>
+
+    
 
 
 
@@ -1607,7 +1798,7 @@
 
     
 
-    <h4 class="name" id="~modifyQueue"><span class="type-signature type-signature-inner">(inner) </span>modifyQueue<span class="signature">(topic, id, input, output, state)</span><span class="type-signature"></span></h4>
+    <h4 class="name" id="~modifyQueue"><span class="type-signature type-signature-inner">(inner) </span>modifyQueue<span class="signature">(topic, id, input, output, state)</span><span class="type-signature"> &rarr; {Promise}</span></h4>
 
     
 
@@ -1619,14 +1810,15 @@
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>佇列變更事件</p>
 <p>伺服器先以id讀出既有紀錄，寫入成功後對訂閱紀錄主題之每條連線派送該佇列資料(見queueChange事件)，其topic與input取紀錄值；派送失敗不影響寫入結果。
-topic須為非空字串(無效時resolve為{ err: 'invalid topic: must be a non-empty string' })、id須為非空字串(否則{ err: 'invalid id: must be a non-empty string' })；
+topic、id、state皆須為不含NUL與孤立代理碼元之非空字串，否則resolve為{ err: 'invalid topic: ...' }、{ err: 'invalid id: ...' }、{ err: 'invalid state: ...' }；
+output可為任意可序列化之值，其本身送達後會消失(函數、Symbol等)或不可序列化者resolve為{ err: 'invalid output: must be serializable' }，不送出；
 id不存在resolve為{ err: 'can not find id' }、topic與紀錄不符為{ err: 'topic does not match id' }，以上皆不寫入、不派送。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line324">line 324</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line460">line 460</a>
     </li></ul></dd>
     
 
@@ -1787,7 +1979,7 @@ id不存在resolve為{ err: 'can not find id' }、topic與紀錄不符為{ err: 
 
             
 
-            <td class="description last"><p>輸入佇列用之輸出任意資訊</p></td>
+            <td class="description last"><p>輸入佇列用之輸出任意資訊，未給者寫入null</p></td>
         </tr>
 
     
@@ -1811,7 +2003,7 @@ id不存在resolve為{ err: 'can not find id' }、topic與紀錄不符為{ err: 
 
             
 
-            <td class="description last"><p>輸入佇列用之狀態字串</p></td>
+            <td class="description last"><p>輸入佇列用之狀態字串，須為非空字串</p></td>
         </tr>
 
     
@@ -1833,6 +2025,29 @@ id不存在resolve為{ err: 'can not find id' }、topic與紀錄不符為{ err: 
 
 
 
+<h5 class="h5-returns">Returns:</h5>
+
+        
+<div class="param-desc">
+    <p>回傳Promise，寫入成功resolve為'success'，條件不合、查無紀錄或未寫入resolve為{ err }(未寫入者為'can not modify queue')；傳輸層失敗(斷線、逾時、驗證未過等)時reject固定詞彙字串</p>
+</div>
+
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">Promise</span>
+
+
+
+    </dd>
+</dl>
+
+    
 
 
 
@@ -1841,7 +2056,7 @@ id不存在resolve為{ err: 'can not find id' }、topic與紀錄不符為{ err: 
 
     
 
-    <h4 class="name" id="~pushQueue"><span class="type-signature type-signature-inner">(inner) </span>pushQueue<span class="signature">(topic, input, option<span class="signature-attributes">opt</span>)</span><span class="type-signature"></span></h4>
+    <h4 class="name" id="~pushQueue"><span class="type-signature type-signature-inner">(inner) </span>pushQueue<span class="signature">(topic, input, option<span class="signature-attributes">opt</span>)</span><span class="type-signature"> &rarr; {Promise}</span></h4>
 
     
 
@@ -1853,13 +2068,14 @@ id不存在resolve為{ err: 'can not find id' }、topic與紀錄不符為{ err: 
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>佇列發佈事件</p>
 <p>伺服器寫入成功後，對訂閱該主題之每條連線派送該佇列資料(見queueChange事件)；派送失敗不影響寫入結果。
-topic須為非空字串，無效時resolve為{ err: 'invalid topic: must be a non-empty string' }，不寫入。</p></li></ul></dd>
+topic須為不含NUL與孤立代理碼元之非空字串，否則resolve為{ err: 'invalid topic: ...' }，不寫入。
+input本身送達後會消失(函數、Symbol等)或不可序列化者reject 'invalid input: must be serializable'，不送出。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line295">line 295</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line429">line 429</a>
     </li></ul></dd>
     
 
@@ -2000,7 +2216,7 @@ topic須為非空字串，無效時resolve為{ err: 'invalid topic: must be a no
                 </td>
             
 
-            <td class="description last"><p>輸入佇列用之輸入任意資訊</p></td>
+            <td class="description last"><p>輸入佇列用之輸入任意資訊，須可序列化，未給者寫入null</p></td>
         </tr>
 
     
@@ -2292,6 +2508,29 @@ topic須為非空字串，無效時resolve為{ err: 'invalid topic: must be a no
 
 
 
+<h5 class="h5-returns">Returns:</h5>
+
+        
+<div class="param-desc">
+    <p>回傳Promise，寫入成功resolve為'success'，條件不合或未寫入resolve為{ err }(未寫入者為'can not push queue')；傳輸層失敗(斷線、逾時、驗證未過等)時reject固定詞彙字串</p>
+</div>
+
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">Promise</span>
+
+
+
+    </dd>
+</dl>
+
+    
 
 
 
@@ -2300,7 +2539,7 @@ topic須為非空字串，無效時resolve為{ err: 'invalid topic: must be a no
 
     
 
-    <h4 class="name" id="~subTopic"><span class="type-signature type-signature-inner">(inner) </span>subTopic<span class="signature">(topic)</span><span class="type-signature"></span></h4>
+    <h4 class="name" id="~subTopic"><span class="type-signature type-signature-inner">(inner) </span>subTopic<span class="signature">(topic)</span><span class="type-signature"> &rarr; {Promise}</span></h4>
 
     
 
@@ -2313,13 +2552,13 @@ topic須為非空字串，無效時resolve為{ err: 'invalid topic: must be a no
     <dd class="tag-description"><ul class="dummy"><li><p>訂閱事件</p>
 <p>訂閱以「連線×主題」為單位登記於伺服器：同一連線重複訂閱同一主題為冪等(只收到一次)，連線關閉即移除該連線之全部訂閱，
 重連後為新連線，須重新訂閱(如於open事件內呼叫)。任何非空字串(含'error'、'execute'等)皆只是一般主題，不影響伺服器之事件。
-topic須為非空字串，無效時resolve為{ err: 'invalid topic: must be a non-empty string' }，不登記；成功resolve為'success'。</p></li></ul></dd>
+topic須為不含NUL與孤立代理碼元之非空字串，否則resolve為{ err: 'invalid topic: ...' }，不登記。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line351">line 351</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line494">line 494</a>
     </li></ul></dd>
     
 
@@ -2430,6 +2669,29 @@ topic須為非空字串，無效時resolve為{ err: 'invalid topic: must be a no
 
 
 
+<h5 class="h5-returns">Returns:</h5>
+
+        
+<div class="param-desc">
+    <p>回傳Promise，成功resolve為'success'，條件不合resolve為{ err }；傳輸層失敗(斷線、逾時、驗證未過等)時reject固定詞彙字串</p>
+</div>
+
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">Promise</span>
+
+
+
+    </dd>
+</dl>
+
+    
 
 
 
@@ -2438,7 +2700,7 @@ topic須為非空字串，無效時resolve為{ err: 'invalid topic: must be a no
 
     
 
-    <h4 class="name" id="~unsubTopic"><span class="type-signature type-signature-inner">(inner) </span>unsubTopic<span class="signature">(topic)</span><span class="type-signature"></span></h4>
+    <h4 class="name" id="~unsubTopic"><span class="type-signature type-signature-inner">(inner) </span>unsubTopic<span class="signature">(topic)</span><span class="type-signature"> &rarr; {Promise}</span></h4>
 
     
 
@@ -2450,13 +2712,13 @@ topic須為非空字串，無效時resolve為{ err: 'invalid topic: must be a no
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>取消訂閱事件</p>
 <p>只移除本連線對該主題之訂閱，不影響其他連線之訂閱；本連線未訂閱該主題者為成功之空操作。
-topic須為非空字串，無效時resolve為{ err: 'invalid topic: must be a non-empty string' }；成功resolve為'success'。</p></li></ul></dd>
+topic須為不含NUL與孤立代理碼元之非空字串，否則resolve為{ err: 'invalid topic: ...' }。</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line373">line 373</a>
+        <a href="WRunqwsClient.mjs.html">WRunqwsClient.mjs</a>, <a href="WRunqwsClient.mjs.html#line517">line 517</a>
     </li></ul></dd>
     
 
@@ -2567,6 +2829,29 @@ topic須為非空字串，無效時resolve為{ err: 'invalid topic: must be a no
 
 
 
+<h5 class="h5-returns">Returns:</h5>
+
+        
+<div class="param-desc">
+    <p>回傳Promise，成功(含未訂閱者)resolve為'success'，條件不合resolve為{ err }；傳輸層失敗(斷線、逾時、驗證未過等)時reject固定詞彙字串</p>
+</div>
+
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">Promise</span>
+
+
+
+    </dd>
+</dl>
+
+    
 
 
 
@@ -2590,7 +2875,7 @@ topic須為非空字串，無效時resolve為{ err: 'invalid topic: must be a no
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Mon Dec 28 2026 08:02:51 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Thu Dec 31 2026 06:52:27 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>
