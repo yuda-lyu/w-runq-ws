@@ -4,10 +4,14 @@
 //failNext為測試注入之失敗: 設定後下一次對應函數reject該值並自動清除
 //hold為測試扣住寫入之閘門: 設為一個Promise時, insert於該Promise落定後才完成
 //beforeSave為測試注入之掛鉤: save比對資料前同步呼叫, 供重現讀取與寫入之間資料被他方刪除之情形; save之option.autoInsert為false時查無資料即不插入(n為0)
+//onOp為測試注入之掛鉤: select與delAll於執行前以條件呼叫並等待其完成, 供記錄條件、量測同時進行數或令某一次失敗
 //resultNext為測試注入之寫入結果(不reject而表示未寫入者): 各函數一個佇列, 每次呼叫取走一項, 該項非undefined者原樣回傳且不改動資料
 
 
 let stores = new Map()
+
+//created, 各次建立時收到之設定
+let created = []
 
 
 //getStore
@@ -27,17 +31,21 @@ function getStore(url, db, cl) {
 }
 
 
-//match, 以鍵值全等篩選, 僅支援純量條件(測試所需)
+//matchValue, 單一欄位之比對, 規則同MongoDB: 純量為全等, 唯null亦命中缺該欄位者; { $in: 陣列 }為命中其一
+function matchValue(v, cond) {
+    if (cond !== null && typeof cond === 'object') {
+        return cond.$in.some((c) => matchValue(v, c))
+    }
+    return v === cond || (cond === null && v === undefined)
+}
+
+
+//match, 以各鍵之條件篩選(AND), 僅支援純量與$in(測試所需)
 function match(row, find) {
     if (find === null || typeof find !== 'object') {
         return true
     }
-    for (let k of Object.keys(find)) {
-        if (row[k] !== find[k]) {
-            return false
-        }
-    }
-    return true
+    return Object.keys(find).every((k) => matchValue(row[k], find[k]))
 }
 
 
@@ -67,6 +75,7 @@ function takeResult(st, name) {
  */
 function WOrm(opt) {
     let st = getStore(opt.url, opt.db, opt.cl)
+    created.push(opt)
 
     return {
 
@@ -115,6 +124,9 @@ function WOrm(opt) {
 
         delAll: async function(find) {
             st.calls.delAll++
+            if (st.onOp) {
+                await st.onOp(find)
+            }
             let f = takeFail(st, 'delAll')
             if (f.fail) {
                 throw f.v
@@ -130,6 +142,9 @@ function WOrm(opt) {
 
         select: async function(find) {
             st.calls.select++
+            if (st.onOp) {
+                await st.onOp(find)
+            }
             let f = takeFail(st, 'select')
             if (f.fail) {
                 throw f.v
@@ -141,5 +156,5 @@ function WOrm(opt) {
 }
 
 
-export { getStore }
+export { getStore, created }
 export default WOrm

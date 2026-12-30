@@ -98,7 +98,7 @@ describe('api-topic-namespace', function() {
             assert.deepStrictEqual(await C.exec('getQueueByID', { id: 'not-exist' }), [])
 
             //已退訂
-            await C.exec('pushQueue', { topic: name, input: SENT })
+            assert.strictEqual(await C.exec('pushQueue', { topic: name, input: SENT }), 'success')
             await h.flush(C, [A])
             assert.strictEqual(A.deliveries.filter((d) => d && d.topic === name).length, 2, '退訂後不得再收到')
 
@@ -126,7 +126,7 @@ describe('api-topic-namespace', function() {
     it('訂閱execute者不會收到他人呼叫之函數名稱(不洩漏他人之操作)', async function() {
         let A = await h.connect()
         let C = await h.connect()
-        await A.exec('subTopic', { topic: 'execute' })
+        assert.strictEqual(await A.exec('subTopic', { topic: 'execute' }), 'success')
         A.deliveries.length = 0
 
         await C.exec('getQueueByTopic', { topic: 'zz-private' })
@@ -138,7 +138,7 @@ describe('api-topic-namespace', function() {
 
     it('訂閱connChange者不會收到連線上下線之內部資料', async function() {
         let A = await h.connect()
-        await A.exec('subTopic', { topic: 'connChange' })
+        assert.strictEqual(await A.exec('subTopic', { topic: 'connChange' }), 'success')
         A.deliveries.length = 0
 
         let X = await h.connect()

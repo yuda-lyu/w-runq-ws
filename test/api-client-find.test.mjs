@@ -3,11 +3,12 @@
 //規格出處: sgud/rule/rulebook.md R9
 import assert from 'assert'
 import vm from 'vm'
-import { importServer } from './tools/fakeDbHook.mjs'
+import { importServer, importClient } from './tools/fakeDbHook.mjs'
 import { getStore } from './tools/fakeWorm.mjs'
 import { startServer } from './tools/serverHarness.mjs'
-import WRunqwsClient from '../src/WRunqwsClient.mjs'
 
+
+let WRunqwsClient = await importClient()
 
 let ERR_OBJ = { err: 'invalid find: must be a plain object' }
 let ERR_KEY = { err: 'invalid find: keys must be queue fields' }
@@ -182,28 +183,37 @@ describe('api-client-find', function() {
         assert.deepStrictEqual(ids(r.result), ['r3'])
     })
 
-    it('讀取即拋錯之值: 呼叫不同步拋出, 回傳之Promise以該錯誤reject, 不送出', async function() {
-        let boom = new Error('boom')
-        let p = null
-        let r = await sent(async () => {
-            p = c.getQueueByMatches({
-                get id() {
-                    throw boom
-                },
+    it('讀取即拋錯之值: 呼叫不同步拋出, 回傳之Promise以固定詞彙reject(同不可序列化者, 不含所拋之內容), 不送出', async function() {
+        for (let func of ['getQueueByMatches', 'delQueueByMatches']) {
+            let p = null
+            let r = await sent(async () => {
+                p = c[func]({
+                    get id() {
+                        throw new Error('boom')
+                    },
+                })
+                return p.then(() => null, (err) => err)
             })
-            return p.then(() => null, (err) => err)
-        })
 
-        assert.strictEqual(r.result, boom)
-        assert.strictEqual(r.calls.length, 0)
+            assert.strictEqual(r.result, 'invalid input: must be serializable', func)
+            assert.strictEqual(r.calls.length, 0, func)
+        }
     })
 
-    it('非物件之find(字串、數字、null、未給): 回must be a plain object, 資料不變', async function() {
+    it('值為null者同時命中「欄位為null」與「缺欄位」之資料', async function() {
+        st.rows = [{ id: 'n1', topic: 't1', timeStart: null }, { id: 'n2', topic: 't1' }, { id: 'n3', topic: 't1', timeStart: 'x' }]
+        assert.deepStrictEqual(ids(await c.getQueueByMatches({ timeStart: null })), ['n1', 'n2'])
+        assert.strictEqual(await c.delQueueByMatches({ timeStart: null }), 'success')
+        assert.deepStrictEqual(ids(st.rows), ['n3'])
+    })
+
+    it('非物件之find(字串、數字、布林、BigInt、null、未給): 回must be a plain object, 送出0次, 資料不變', async function() {
         for (let func of ['getQueueByMatches', 'delQueueByMatches']) {
-            for (let find of ['abc', 5, null, undefined]) {
+            for (let find of ['abc', 5, true, 1n, null, undefined]) {
                 let r = await sent(() => c[func](find))
 
                 assert.deepStrictEqual(r.result, ERR_OBJ, `${func}(${String(find)})`)
+                assert.strictEqual(r.calls.length, 0, `${func}(${String(find)})`)
             }
         }
         assert.deepStrictEqual(ids(st.rows), ['r1', 'r2', 'r3'])
@@ -225,7 +235,6 @@ describe('api-client-find', function() {
                 },
             }),
         })],
-        ['find本身為BigInt', () => 1n],
         ['toJSON取值器拋錯之值', () => ({
             input: new (class {
                 get toJSON() {

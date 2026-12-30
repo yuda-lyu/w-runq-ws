@@ -1,4 +1,5 @@
-//真實資料庫(MongoDB運算子於此才有意義): 傳入之物件型id、ids、find、topic不得擴大查詢或刪除之命中; modifyQueue不得新增無主題之列
+//真實資料庫(MongoDB運算子於此才有意義): 傳入之物件型id、ids、find、topic不得擴大查詢或刪除之命中; modifyQueue不得新增無主題之列;
+//可寫入之內容皆可讀回, 不可存放者回固定詞彙而不改存; 依ids之分批查詢與刪除
 //測試自建MongoDB容器(docker, 名稱w-runq-ws-test-開頭, 測完移除); 伺服端為本套件之src(環境變數RQ_SERVER_SRC可指定改前副本)
 //規格出處: sgud/rule/rulebook.md R3、R9、R10
 import assert from 'assert'
@@ -112,7 +113,7 @@ describe('api-mongo-input', function() {
 
     it('modifyQueue: 資料庫逐筆寫入失敗(output含NUL鍵, ORM回ok:0)回錯、不派送、資料不變', async function() {
         let S = await h.connect()
-        await S.exec('subTopic', { topic: 't1' })
+        assert.strictEqual(await S.exec('subTopic', { topic: 't1' }), 'success')
 
         assert.deepStrictEqual(await C.exec('modifyQueue', { topic: 't1', id: 'q1', output: { 'a\u0000b': 1 }, state: 'finish' }), { err: 'can not modify queue' })
 
@@ -120,6 +121,74 @@ describe('api-mongo-input', function() {
         assert.deepStrictEqual(S.deliveries.filter((d) => d.topic === 't1'), [])
         assert.deepStrictEqual(await dbRows(), ALL)
         assert.strictEqual((await db.select({ id: 'q1' }))[0].output, null)
+    })
+
+    it('input、output之內容含NUL之字串值: 可寫入, 並可以id與主題原樣讀回、可刪除', async function() {
+        let input = { v: 'a\u0000b', list: ['\u0000'] }
+        let output = 'done\u0000'
+        assert.strictEqual(await C.exec('pushQueue', { topic: 'nul', input }), 'success')
+        let [r] = await C.exec('getQueueByTopic', { topic: 'nul' })
+        assert.deepStrictEqual(r.input, input)
+
+        assert.strictEqual(await C.exec('modifyQueue', { topic: 'nul', id: r.id, output, state: 'finish' }), 'success')
+        let [r2] = await C.exec('getQueueByID', { id: r.id })
+        assert.deepStrictEqual([r2.input, r2.output, r2.state], [input, output, 'finish'])
+
+        assert.strictEqual(await C.exec('delQueueByID', { id: r.id }), 'success')
+        assert.deepStrictEqual(await C.exec('getQueueByTopic', { topic: 'nul' }), [])
+    })
+
+    it('input、output之內容含孤立代理碼元或含NUL之鍵: 回固定詞彙, 不寫入(不改存為他字)', async function() {
+        for (let v of ['a\uD800', { k: ['\uDC00'] }, { 'a\uD800': 1 }, { 'a\u0000b': 1 }]) {
+            assert.deepStrictEqual(await C.exec('pushQueue', { topic: 't1', input: v }), { err: 'can not push queue' }, JSON.stringify(v))
+            assert.deepStrictEqual(await C.exec('modifyQueue', { topic: 't1', id: 'q1', output: v, state: 'finish' }), { err: 'can not modify queue' }, JSON.stringify(v))
+        }
+        assert.deepStrictEqual(await dbRows(), ALL)
+        assert.strictEqual((await db.select({ id: 'q1' }))[0].output, null)
+    })
+
+    it('主題、id、state、條件值含NUL或孤立代理碼元: 回固定詞彙, 不寫入、不刪除', async function() {
+        for (let v of ['a\u0000', '\uD800a']) {
+            let err = (name) => ({ err: `invalid ${name}: must not contain NUL or lone surrogates` })
+            assert.deepStrictEqual(await C.exec('pushQueue', { topic: v, input: 'x' }), err('topic'))
+            assert.deepStrictEqual(await C.exec('modifyQueue', { topic: 't1', id: 'q1', output: 'o', state: v }), err('state'))
+            assert.deepStrictEqual(await C.exec('delQueueByIDs', { ids: ['q1', v] }), err('ids'))
+            assert.deepStrictEqual(await C.exec('delQueueByMatches', { find: { topic: 't1', state: v } }), { err: 'invalid find: values must not contain NUL or lone surrogates' })
+        }
+        assert.deepStrictEqual(await dbRows(), ALL)
+    })
+
+    it('getQueueByIDs、delQueueByIDs: 跨批(1001個id, 含重複)依ids逐一對應, 只刪所列者', async function() {
+        let ids = Array.from({ length: 1001 }, (v, i) => `b${i}`)
+        await db.insert(ids.map((id) => ({ topic: 't9', id, input: id, output: null, state: 'ready' })))
+        let q = ['none', ...ids, 'b500', 'b0']
+
+        let r = await C.exec('getQueueByIDs', { ids: q })
+        assert.strictEqual(r.length, q.length)
+        assert.ok(r.every((l, i) => (q[i] === 'none' ? l.length === 0 : l.length === 1 && l[0].id === q[i] && l[0].input === q[i])))
+
+        assert.strictEqual(await C.exec('delQueueByIDs', { ids: q }), 'success')
+        assert.deepStrictEqual(await dbRows(), ALL)
+    })
+
+    it('資料庫以例外回報之失敗(唯一索引衝突): 用戶端得固定詞彙, 伺服端error事件含原錯誤之代碼', async function() {
+        let client = new mongodb.MongoClient(url)
+        try {
+            await client.db('wrunqws_test').collection('queues_err').createIndex({ topic: 1 }, { unique: true })
+        }
+        finally {
+            await client.close()
+        }
+        let h2 = await startServer(WRunqwsServer, { mongoUrl: url, mongoCl: 'queues_err' })
+        try {
+            let C2 = await h2.connect()
+            assert.strictEqual(await C2.exec('pushQueue', { topic: 'dup', input: 1 }), 'success')
+            assert.deepStrictEqual(await C2.exec('pushQueue', { topic: 'dup', input: 2 }), { err: 'can not push queue' })
+            assert.deepStrictEqual(h2.errors.map((e) => [e.msg, e.err.code]), [['can not push queue', 11000]])
+        }
+        finally {
+            await h2.stop()
+        }
     })
 
     it('pushQueue: 唯一索引衝突(ORM回nInserted:0或以code 11000 reject)回錯、不派送、不新增', async function() {
@@ -134,7 +203,7 @@ describe('api-mongo-input', function() {
         try {
             let C2 = await h2.connect()
             let S = await h2.connect()
-            await S.exec('subTopic', { topic: 'dup' })
+            assert.strictEqual(await S.exec('subTopic', { topic: 'dup' }), 'success')
 
             assert.strictEqual(await C2.exec('pushQueue', { topic: 'dup', input: 1 }), 'success')
             assert.deepStrictEqual(await C2.exec('pushQueue', { topic: 'dup', input: 2 }), { err: 'can not push queue' })
@@ -154,7 +223,7 @@ describe('api-mongo-input', function() {
         try {
             let C0 = await h0.connect()
             let S = await h0.connect()
-            await S.exec('subTopic', { topic: 't1' })
+            assert.strictEqual(await S.exec('subTopic', { topic: 't1' }), 'success')
 
             assert.strictEqual(await C0.exec('pushQueue', { topic: 't1', input: 'new' }), 'success')
             assert.strictEqual(await C0.exec('modifyQueue', { topic: 't1', id: 'q1', output: 'o', state: 'finish' }), 'success')
@@ -177,7 +246,7 @@ describe('api-mongo-input', function() {
 
     it('合法輸入之行為不變: 查詢、修改(派送取紀錄值)與刪除', async function() {
         let S = await h.connect()
-        await S.exec('subTopic', { topic: 't1' })
+        assert.strictEqual(await S.exec('subTopic', { topic: 't1' }), 'success')
 
         assert.deepStrictEqual((await C.exec('getQueueByID', { id: 'q1' })).map((r) => r.input), ['in1'])
         assert.deepStrictEqual((await C.exec('getQueueByIDs', { ids: ['q1', 'q2'] })).map((l) => l.map((r) => r.id)), [['q1'], ['q2']])

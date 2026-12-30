@@ -1,7 +1,9 @@
-//用戶端傳入之條件值: id、ids、find、查詢類之topic只收規格之形態, 不合者回固定詞彙之{ err }(不回顯值), 不呼叫資料庫、不派送;
+//用戶端傳入之條件值: id、ids、find、state、查詢類之topic只收規格之形態, 不合者回固定詞彙之{ err }(不回顯值), 不呼叫資料庫、不派送;
+//字串含NUL或孤立代理碼元者, 收與不收與資料庫層之條件檢核(cvOrmFind)一致
 //modifyQueue以資料庫中之紀錄為準(紀錄須存在、主題須相符, 派送之主題與input取自紀錄)
 //規格出處: sgud/rule/rulebook.md R3、R9、R10
 import assert from 'assert'
+import cvOrmFind from 'wsemi/src/cvOrmFind.mjs'
 import { importServer } from './tools/fakeDbHook.mjs'
 import { startServer, emitExec } from './tools/serverHarness.mjs'
 import { getStore } from './tools/fakeWorm.mjs'
@@ -16,6 +18,9 @@ let ERR_FIND_OBJ = { err: 'invalid find: must be a plain object' }
 let ERR_FIND_EMPTY = { err: 'invalid find: must have at least one key' }
 let ERR_FIND_KEY = { err: 'invalid find: keys must be queue fields' }
 let ERR_FIND_VALUE = { err: 'invalid find: values must be string, number, boolean or null' }
+let ERR_STATE = { err: 'invalid state: must be a non-empty string' }
+let ERR_CHAR = (name) => ({ err: `invalid ${name}: must not contain NUL or lone surrogates` })
+let ERR_FIND_CHAR = { err: 'invalid find: values must not contain NUL or lone surrogates' }
 let ERR_NOT_FOUND = { err: 'can not find id' }
 let ERR_MISMATCH = { err: 'topic does not match id' }
 
@@ -40,6 +45,38 @@ let BAD_SCALARS = [
     ['$regex運算子', { $regex: SENT }],
     ['空字串', ''],
 ]
+
+//字串之內容形態, 每列[說明, 值]; 是否收取以cvOrmFind之實際行為為準
+let STRS = [
+    ['一般', 'abc'],
+    ['純空白', '   '],
+    ['定位與換行', 'a\tb\nc'],
+    ['控制字元U+0001', 'a\u0001b'],
+    ['U+FFFD', '\uFFFD'],
+    ['U+FFFF', '\uFFFF'],
+    ['成對代理', 'a\uD83D\uDE00b'],
+    ['開頭為$', '$ne'],
+    ['只有NUL', '\u0000'],
+    ['NUL在開頭', `\u0000${SENT}`],
+    ['NUL在中間', `${SENT}\u0000b`],
+    ['NUL在結尾', `${SENT}\u0000`],
+    ['孤立高代理在結尾', `${SENT}\uD800`],
+    ['孤立高代理在中間', `${SENT}\uD83Dx`],
+    ['孤立低代理在開頭', `\uDC00${SENT}`],
+    ['代理順序顛倒', `${SENT}\uDE00\uD83D`],
+    ['成對之後另有孤立者', `\uD83D\uDE00\uDE00${SENT}`],
+]
+
+//isOrmGood, 資料庫層之條件檢核是否收取該字串
+let isOrmGood = (v) => {
+    try {
+        cvOrmFind({ topic: v })
+        return true
+    }
+    catch (err) {
+        return false
+    }
+}
 
 //ids非陣列(空陣列為合法之無作為, 另案)
 let BAD_IDS = [
@@ -263,6 +300,74 @@ describe('api-input-validate', function() {
     })
 
 
+    describe('state須為非空字串', function() {
+
+        for (let [label, state] of BAD_SCALARS) {
+            it(`modifyQueue: state為${label}`, async function() {
+                await expectRejected('modifyQueue', withKey({ topic: 't1', id: 'q1', output: 'o' }, 'state', state), ERR_STATE)
+            })
+        }
+
+        it('任意非空字串(含純空白、中文)皆可寫入', async function() {
+            for (let state of ['   ', '處理中', 'ready', 'finish']) {
+                assert.strictEqual(await C.exec('modifyQueue', { topic: 't1', id: 'q1', output: 'o', state }), 'success')
+                assert.strictEqual(st.rows.find((r) => r.id === 'q1').state, state)
+            }
+        })
+
+    })
+
+
+    describe('字串含NUL或孤立代理碼元', function() {
+
+        it('前提: 比對表兼有資料庫層收取者與不收取者', function() {
+            let goods = STRS.filter(([, v]) => isOrmGood(v)).length
+            assert.deepStrictEqual([goods, STRS.length - goods], [8, 9])
+        })
+
+        //各站: [說明, 函數, 以該字串產生輸入, 不收取時之回覆]
+        let SITES = [
+            ...['pushQueue', 'modifyQueue', 'subTopic', 'unsubTopic', 'getQueueByTopic', 'delQueueByTopic'].map((func) => {
+                return [`${func}之topic`, func, (v) => ({ topic: v, id: 'q1', input: 'x', output: 'o', state: 'finish' }), ERR_CHAR('topic')]
+            }),
+            ...['modifyQueue', 'getQueueByID', 'delQueueByID'].map((func) => {
+                return [`${func}之id`, func, (v) => ({ topic: 't1', id: v, output: 'o', state: 'finish' }), ERR_CHAR('id')]
+            }),
+            ...['getQueueByIDs', 'delQueueByIDs'].flatMap((func) => [
+                [`${func}之ids唯一元素`, func, (v) => ({ ids: [v] }), ERR_CHAR('ids')],
+                [`${func}之ids末位元素`, func, (v) => ({ ids: ['q1', 'q3', v] }), ERR_CHAR('ids')],
+            ]),
+            ...['getQueueByMatches', 'delQueueByMatches'].flatMap((func) => [
+                [`${func}之find唯一鍵`, func, (v) => ({ find: { topic: v } }), ERR_FIND_CHAR],
+                [`${func}之find末位鍵`, func, (v) => ({ find: { topic: 't1', input: v } }), ERR_FIND_CHAR],
+            ]),
+            ['modifyQueue之state', 'modifyQueue', (v) => ({ topic: 't1', id: 'q1', output: 'o', state: v }), ERR_CHAR('state')],
+        ]
+
+        for (let [label, func, mk, expected] of SITES) {
+            it(`${label}: 收取與否同資料庫層之條件檢核, 不收者回固定詞彙且不呼叫資料庫`, async function() {
+                for (let [name, v] of STRS) {
+                    if (isOrmGood(v)) {
+                        st.rows = SEED()
+                        let r = await C.exec(func, mk(v))
+                        assert.ok(!(r && /^invalid /.test(r.err)), `${name}: ${JSON.stringify(r)}`)
+                        await C.exec('unsubTopic', { topic: v })
+                    }
+                    else {
+                        await expectRejected(func, mk(v), expected)
+                    }
+                }
+            })
+        }
+
+        it('多項同時無效時依topic、id、state之次序回報首項', async function() {
+            await expectRejected('modifyQueue', { topic: 'a\u0000', id: '', state: '' }, ERR_CHAR('topic'))
+            await expectRejected('modifyQueue', { topic: 't1', id: 'a\u0000', state: '' }, ERR_CHAR('id'))
+        })
+
+    })
+
+
     describe('合法輸入之行為不變', function() {
 
         it('查詢: getQueueByID、getQueueByIDs、getQueueByMatches、getQueueByTopic之回傳形狀', async function() {
@@ -285,17 +390,6 @@ describe('api-input-validate', function() {
             assert.deepStrictEqual(idsOf(rows()), ['q1', 'q3'])
         })
 
-        it('資料庫失敗仍回{ err }', async function() {
-            st.failNext.select = new Error('db down')
-            assert.deepStrictEqual(await C.exec('getQueueByMatches', { find: { id: 'q1' } }), { err: 'Error: db down' })
-            st.failNext.delAll = new Error('db down')
-            assert.deepStrictEqual(await C.exec('delQueueByMatches', { find: { id: 'q1' } }), { err: 'Error: db down' })
-            st.failNext.select = new Error('db down')
-            assert.deepStrictEqual(await C.exec('getQueueByID', { id: 'q1' }), { err: 'Error: db down' })
-            st.failNext.delAll = new Error('db down')
-            assert.deepStrictEqual(await C.exec('delQueueByID', { id: 'q1' }), { err: 'Error: db down' })
-        })
-
     })
 
 
@@ -305,8 +399,8 @@ describe('api-input-validate', function() {
         let subscribeTwo = async () => {
             let S1 = await h.connect()
             let S2 = await h.connect()
-            await S1.exec('subTopic', { topic: 't1' })
-            await S2.exec('subTopic', { topic: 't2' })
+            assert.strictEqual(await S1.exec('subTopic', { topic: 't1' }), 'success')
+            assert.strictEqual(await S2.exec('subTopic', { topic: 't2' }), 'success')
             return [S1, S2]
         }
         let recv = (c) => c.deliveries.filter((d) => d && !String(d.topic).startsWith('__flush__'))
@@ -352,13 +446,30 @@ describe('api-input-validate', function() {
             assert.deepStrictEqual([q1.topic, q1.input, q1.output, q1.state], ['t1', 'in1', { a: 1 }, 'finish'])
         })
 
-        it('用戶端未給input、output、state: 派送之input仍取紀錄值, output與state為null', async function() {
+        it('用戶端未給input、output: 派送之input仍取紀錄值, output寫入並派送null', async function() {
+            st.rows.find((r) => r.id === 'q3').output = 'old'
             let [S1] = await subscribeTwo()
 
-            assert.strictEqual(await C.exec('modifyQueue', { topic: 't1', id: 'q3' }), 'success')
+            assert.strictEqual(await C.exec('modifyQueue', { topic: 't1', id: 'q3', state: 'finish' }), 'success')
             await h.flush(C, [S1])
 
-            assert.deepStrictEqual(recv(S1), [{ topic: 't1', id: 'q3', input: 'in3', output: null, state: null }])
+            assert.deepStrictEqual(recv(S1), [{ topic: 't1', id: 'q3', input: 'in3', output: null, state: 'finish' }])
+            assert.strictEqual(st.rows.find((r) => r.id === 'q3').output, null)
+        })
+
+        it('state無效者不寫入、不派送', async function() {
+            await expectNoWrite({ topic: 't1', id: 'q1', input: 'x', output: 'o' }, ERR_STATE)
+        })
+
+        it('output為任意JSON值(0、false、空字串、null、陣列、物件): 原樣寫入並派送', async function() {
+            let outputs = [0, false, '', null, [], [1, null], {}, { a: { b: [1] } }, 'a\u0000b']
+            let [S1] = await subscribeTwo()
+            for (let output of outputs) {
+                assert.strictEqual(await C.exec('modifyQueue', { topic: 't1', id: 'q1', output, state: 'finish' }), 'success')
+                assert.deepStrictEqual(st.rows.find((r) => r.id === 'q1').output, output)
+            }
+            await h.flush(C, [S1])
+            assert.deepStrictEqual(recv(S1).map((d) => d.output), outputs)
         })
 
         it('紀錄之input為任意JSON值(物件)時原樣派送', async function() {
@@ -381,9 +492,9 @@ describe('api-input-validate', function() {
             assert.deepStrictEqual(recv(S1), [{ topic: 't1', id: 'noinput', input: null, output: 'o', state: 'finish' }])
         })
 
-        it('讀取紀錄失敗回{ err }, 不寫入、不派送', async function() {
+        it('讀取紀錄失敗回can not modify queue, 不寫入、不派送', async function() {
             st.failNext.select = new Error('db down')
-            await expectNoWrite({ topic: 't1', id: 'q1', output: 'o', state: 'finish' }, { err: 'Error: db down' })
+            await expectNoWrite({ topic: 't1', id: 'q1', output: 'o', state: 'finish' }, { err: 'can not modify queue' })
         })
 
         it('讀取與寫入之間紀錄被刪除: 回can not find id, 不新增、不派送', async function() {

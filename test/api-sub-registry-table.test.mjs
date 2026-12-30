@@ -49,11 +49,11 @@ describe('api-sub-registry-table', function() {
         let tp = t('control')
         let A = await h.connect()
         let B = await h.connect()
-        await A.exec('subTopic', { topic: tp })
+        assert.strictEqual(await A.exec('subTopic', { topic: tp }), 'success')
         assert.strictEqual(getTable(tp).get(tp).size, 1)
-        await B.exec('subTopic', { topic: tp })
+        assert.strictEqual(await B.exec('subTopic', { topic: tp }), 'success')
         assert.strictEqual(getTable(tp).get(tp).size, 2)
-        await A.exec('subTopic', { topic: tp }) //冪等
+        assert.strictEqual(await A.exec('subTopic', { topic: tp }), 'success') //冪等
         assert.strictEqual(getTable(tp).get(tp).size, 2)
     })
 
@@ -61,8 +61,8 @@ describe('api-sub-registry-table', function() {
         let tp = t('unsub-empty')
         let A = await h.connect()
         let B = await h.connect()
-        await A.exec('subTopic', { topic: tp })
-        await B.exec('subTopic', { topic: tp })
+        assert.strictEqual(await A.exec('subTopic', { topic: tp }), 'success')
+        assert.strictEqual(await B.exec('subTopic', { topic: tp }), 'success')
         let table = getTable(tp)
 
         await A.exec('unsubTopic', { topic: tp })
@@ -78,8 +78,8 @@ describe('api-sub-registry-table', function() {
         let tpB = t('noop-b')
         let A = await h.connect()
         let B = await h.connect()
-        await A.exec('subTopic', { topic: tpA })
-        await B.exec('subTopic', { topic: tpB })
+        assert.strictEqual(await A.exec('subTopic', { topic: tpA }), 'success')
+        assert.strictEqual(await B.exec('subTopic', { topic: tpB }), 'success')
         let table = getTable(tpA)
 
         await B.exec('unsubTopic', { topic: tpA }) //B未訂閱tpA
@@ -95,9 +95,9 @@ describe('api-sub-registry-table', function() {
         let tp2 = t('close-shared')
         let A = await h.connect()
         let B = await h.connect()
-        await A.exec('subTopic', { topic: tp1 })
-        await A.exec('subTopic', { topic: tp2 })
-        await B.exec('subTopic', { topic: tp2 })
+        assert.strictEqual(await A.exec('subTopic', { topic: tp1 }), 'success')
+        assert.strictEqual(await A.exec('subTopic', { topic: tp2 }), 'success')
+        assert.strictEqual(await B.exec('subTopic', { topic: tp2 }), 'success')
         let table = getTable(tp1)
 
         await A.close()
@@ -111,7 +111,7 @@ describe('api-sub-registry-table', function() {
     it('無效topic之subTopic與unsubTopic回固定錯誤, 且登記表不留任何登記(鍵數不變, 鍵皆為非空字串)', async function() {
         let probe = t('invalid-probe')
         let A = await h.connect()
-        await A.exec('subTopic', { topic: probe })
+        assert.strictEqual(await A.exec('subTopic', { topic: probe }), 'success')
         let table = getTable(probe)
         let size0 = table.size
         let invalids = ['', null, 0, 1, true, false, {}, [], ['x'], { $ne: 'x' }]
@@ -129,13 +129,13 @@ describe('api-sub-registry-table', function() {
     it('反覆連線、訂閱、關閉後, 登記表不累積空項', async function() {
         let probe = t('cycle-probe')
         let P = await h.connect()
-        await P.exec('subTopic', { topic: probe })
+        assert.strictEqual(await P.exec('subTopic', { topic: probe }), 'success')
         let table = getTable(probe)
         let size0 = table.size
 
         for (let i = 0; i < 5; i++) {
             let c = await h.connect()
-            await c.exec('subTopic', { topic: t('cycle') })
+            assert.strictEqual(await c.exec('subTopic', { topic: t('cycle') }), 'success')
             await c.close()
             await h.waitGone(c)
         }

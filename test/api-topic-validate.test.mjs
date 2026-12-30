@@ -101,22 +101,22 @@ describe('api-topic-validate', function() {
         assert.strictEqual(await B.exec('subTopic', { topic: tp }), 'success')
 
         for (let [, topic] of INVALIDS) {
-            await B.exec('subTopic', mkInput('subTopic', topic))
-            await B.exec('unsubTopic', mkInput('unsubTopic', topic))
+            assert.deepStrictEqual(await B.exec('subTopic', mkInput('subTopic', topic)), ERR)
+            assert.deepStrictEqual(await B.exec('unsubTopic', mkInput('unsubTopic', topic)), ERR)
         }
 
-        await C.exec('pushQueue', { topic: tp, input: 'kept' })
+        assert.strictEqual(await C.exec('pushQueue', { topic: tp, input: 'kept' }), 'success')
         await h.flush(C, [B])
         assert.strictEqual(B.deliveries.filter((d) => d && d.topic === tp).length, 1)
     })
 
     it('無效topic之pushQueue不派送給任何主題之訂閱者(含空字串主題)', async function() {
         let B = await h.connect()
-        await B.exec('subTopic', { topic: 'valid-other' })
+        assert.strictEqual(await B.exec('subTopic', { topic: 'valid-other' }), 'success')
         let before = { ...st.calls }
 
         for (let [, topic] of INVALIDS) {
-            await C.exec('pushQueue', mkInput('pushQueue', topic))
+            assert.deepStrictEqual(await C.exec('pushQueue', mkInput('pushQueue', topic)), ERR)
         }
         assert.strictEqual(st.calls.insert, before.insert, '無效topic不得寫入')
 
@@ -132,12 +132,12 @@ describe('api-topic-validate', function() {
     })
 
     it('delQueueByTopic: topic無效時不呼叫delAll,不刪除任何資料', async function() {
-        await C.exec('pushQueue', { topic: 'to-keep', input: 'k' })
+        assert.strictEqual(await C.exec('pushQueue', { topic: 'to-keep', input: 'k' }), 'success')
         let n0 = st.rows.length
         let before = st.calls.delAll
 
         for (let [, topic] of INVALIDS) {
-            await C.exec('delQueueByTopic', mkInput('delQueueByTopic', topic))
+            assert.deepStrictEqual(await C.exec('delQueueByTopic', mkInput('delQueueByTopic', topic)), ERR)
         }
 
         assert.strictEqual(st.calls.delAll, before)

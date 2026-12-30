@@ -70,7 +70,7 @@ describe('api-deliver-isolation', function() {
                 let C = await h.connect()
                 let order = pos === 'first' ? [X, B, D] : [B, D, X]
                 for (let c of order) {
-                    await c.exec('subTopic', { topic: tp })
+                    assert.strictEqual(await c.exec('subTopic', { topic: tp }), 'success')
                 }
                 let spy = breakPush(h, [[X, new Error(`boom ${SECRET}`)]])
                 let n0 = st.rows.length
@@ -103,8 +103,8 @@ describe('api-deliver-isolation', function() {
             let X = await h.connect()
             let B = await h.connect()
             let C = await h.connect()
-            await X.exec('subTopic', { topic: tp })
-            await B.exec('subTopic', { topic: tp })
+            assert.strictEqual(await X.exec('subTopic', { topic: tp }), 'success')
+            assert.strictEqual(await B.exec('subTopic', { topic: tp }), 'success')
             let spy = spyPushTo(h.wcs, (clientId) => {
                 if (clientId === X.clientId) {
                     throw new TypeError(`boom ${SECRET}`)
@@ -127,9 +127,9 @@ describe('api-deliver-isolation', function() {
             let X = await h.connect()
             let B = await h.connect()
             let C = await h.connect()
-            await X.exec('subTopic', { topic: tp })
-            await B.exec('subTopic', { topic: tp })
-            await C.exec('pushQueue', { topic: tp, input: 'job' })
+            assert.strictEqual(await X.exec('subTopic', { topic: tp }), 'success')
+            assert.strictEqual(await B.exec('subTopic', { topic: tp }), 'success')
+            assert.strictEqual(await C.exec('pushQueue', { topic: tp, input: 'job' }), 'success')
             await h.flush(C, [X, B])
             let id = recv(B, tp)[0].id
             let spy = breakPush(h, [[X, new Error(`boom ${SECRET}`)]])
@@ -158,8 +158,8 @@ describe('api-deliver-isolation', function() {
             let X1 = await h.connect()
             let X2 = await h.connect()
             let C = await h.connect()
-            await X1.exec('subTopic', { topic: tp })
-            await X2.exec('subTopic', { topic: tp })
+            assert.strictEqual(await X1.exec('subTopic', { topic: tp }), 'success')
+            assert.strictEqual(await X2.exec('subTopic', { topic: tp }), 'success')
             let spy = breakPush(h, [[X1, new Error('a')], [X2, new TypeError('b')]])
             let nErr = h.errors.length
             try {
@@ -182,7 +182,7 @@ describe('api-deliver-isolation', function() {
             let pairs = []
             for (let thrown of thrownList) {
                 let X = await h.connect()
-                await X.exec('subTopic', { topic: tp })
+                assert.strictEqual(await X.exec('subTopic', { topic: tp }), 'success')
                 pairs.push([X, thrown])
             }
             let spy = breakPush(h, pairs)
@@ -204,15 +204,15 @@ describe('api-deliver-isolation', function() {
             let tp = t('recover')
             let X = await h.connect()
             let C = await h.connect()
-            await X.exec('subTopic', { topic: tp })
+            assert.strictEqual(await X.exec('subTopic', { topic: tp }), 'success')
             let spy = breakPush(h, [[X, new Error('x')]])
             try {
-                await C.exec('pushQueue', { topic: tp, input: 'lost' })
+                assert.strictEqual(await C.exec('pushQueue', { topic: tp, input: 'lost' }), 'success')
             }
             finally {
                 spy.restore()
             }
-            await C.exec('pushQueue', { topic: tp, input: 'back' })
+            assert.strictEqual(await C.exec('pushQueue', { topic: tp, input: 'back' }), 'success')
             await h.flush(C, [X])
 
             assert.deepStrictEqual(recv(X, tp).map((d) => d.input), ['back'])
@@ -248,7 +248,7 @@ describe('api-deliver-isolation', function() {
             try {
                 let tp = t('burst')
                 let A = await h2.connect()
-                await A.exec('subTopic', { topic: tp })
+                assert.strictEqual(await A.exec('subTopic', { topic: tp }), 'success')
                 let nBusy = 0
                 let spy = spyPushTo(h2.wcs)
                 let orig = h2.wcs.pushTo
@@ -279,7 +279,7 @@ describe('api-deliver-isolation', function() {
 
                 //待送列清空後回到直接送出
                 spy.calls.length = 0
-                await emitExec(h2.wcs, 'pushQueue', { topic: tp, input: 'after' }, { clientId: 'x' })
+                assert.strictEqual(await emitExec(h2.wcs, 'pushQueue', { topic: tp, input: 'after' }, { clientId: 'x' }), 'success')
                 await waitUntil(() => recv(A, tp).length >= 21, 5000, 'after deliver timeout')
                 assert.deepStrictEqual(spy.calls.map((x) => x.data && x.data.input), ['after'], '清空後無其他重送')
             }
@@ -294,7 +294,7 @@ describe('api-deliver-isolation', function() {
             try {
                 let tp = t('big-burst')
                 let A = await h2.connect({ maxPendingPerConn: 1 }) //用戶端同時只能組裝1則多片訊息
-                await A.exec('subTopic', { topic: tp })
+                assert.strictEqual(await A.exec('subTopic', { topic: tp }), 'success')
                 let nPending = 0
                 let spy = spyPushTo(h2.wcs)
                 let orig = h2.wcs.pushTo
@@ -328,14 +328,14 @@ describe('api-deliver-isolation', function() {
         it('持續暫拒時重送間隔逐次加倍(不以固定短間隔反覆送出),放行後照常送達', async function() {
             let tp = t('busy-backoff')
             let B = await h.connect()
-            await B.exec('subTopic', { topic: tp })
+            assert.strictEqual(await B.exec('subTopic', { topic: tp }), 'success')
 
             let release = false
             let spy = spyPushTo(h.wcs, (clientId) => {
                 return clientId === B.clientId && !release ? Promise.reject('server busy') : undefined
             })
             try {
-                await emitExec(h.wcs, 'pushQueue', { topic: tp, input: 'v' }, { clientId: 'x' })
+                assert.strictEqual(await emitExec(h.wcs, 'pushQueue', { topic: tp, input: 'v' }, { clientId: 'x' }), 'success')
                 await delay(700) //間隔本身即規格: 20毫秒起加倍, 700毫秒內送出約7次; 固定20毫秒以下者遠多於10次
                 let n = spy.of(B.clientId).length
                 assert.ok(n >= 4 && n <= 10, `700毫秒內之送出次數應隨退避遞減, 實際${n}`)
@@ -351,7 +351,7 @@ describe('api-deliver-isolation', function() {
             let tp = t('busy-then-newer')
             let B = await h.connect()
             let C = await h.connect()
-            await B.exec('subTopic', { topic: tp })
+            assert.strictEqual(await B.exec('subTopic', { topic: tp }), 'success')
 
             //第一筆持續回server busy直到放行; 放行前送第二筆(伺服端回覆前已呼叫派送)
             let release = false
@@ -360,9 +360,9 @@ describe('api-deliver-isolation', function() {
             })
             let nErr = h.errors.length
             try {
-                await C.exec('pushQueue', { topic: tp, input: 'first' })
+                assert.strictEqual(await C.exec('pushQueue', { topic: tp, input: 'first' }), 'success')
                 await waitUntil(() => spy.of(B.clientId).length >= 2, 5000, 'retry timeout')
-                await C.exec('pushQueue', { topic: tp, input: 'second' })
+                assert.strictEqual(await C.exec('pushQueue', { topic: tp, input: 'second' }), 'success')
                 release = true
                 await waitUntil(() => recv(B, tp).length >= 2, 5000, 'deliver timeout')
             }
@@ -376,7 +376,7 @@ describe('api-deliver-isolation', function() {
         it('同一批遭拒者併入同一待送列,順序不變', async function() {
             let tp = t('busy-same-batch')
             let B = await h.connect()
-            await B.exec('subTopic', { topic: tp })
+            assert.strictEqual(await B.exec('subTopic', { topic: tp }), 'success')
 
             //第一筆持續回server busy直到放行, 第二筆只在首次回server busy
             let release = false
@@ -410,7 +410,7 @@ describe('api-deliver-isolation', function() {
             let tp = t('busy-then-fail')
             let B = await h.connect()
             let C = await h.connect()
-            await B.exec('subTopic', { topic: tp })
+            assert.strictEqual(await B.exec('subTopic', { topic: tp }), 'success')
 
             //第1次對B回server busy(進入待送列), 第2次(重送同一筆)回其他錯誤, 其後交給原函數
             let n = 0
@@ -429,8 +429,8 @@ describe('api-deliver-isolation', function() {
             })
             let nErr = h.errors.length
             try {
-                await C.exec('pushQueue', { topic: tp, input: 'first' })
-                await C.exec('pushQueue', { topic: tp, input: 'second' })
+                assert.strictEqual(await C.exec('pushQueue', { topic: tp, input: 'first' }), 'success')
+                assert.strictEqual(await C.exec('pushQueue', { topic: tp, input: 'second' }), 'success')
                 await waitUntil(() => recv(B, tp).some((d) => d.input === 'second'), 5000, 'second deliver timeout')
             }
             finally {
@@ -444,14 +444,14 @@ describe('api-deliver-isolation', function() {
             let tp = t('busy-then-gone')
             let B = await h.connect()
             let C = await h.connect()
-            await B.exec('subTopic', { topic: tp })
+            assert.strictEqual(await B.exec('subTopic', { topic: tp }), 'success')
             let gone = false
             let spy = spyPushTo(h.wcs, (clientId) => {
                 return clientId === B.clientId && !gone ? Promise.reject('server busy') : undefined
             })
             let nErr = h.errors.length
             try {
-                await C.exec('pushQueue', { topic: tp, input: 'stuck' })
+                assert.strictEqual(await C.exec('pushQueue', { topic: tp, input: 'stuck' }), 'success')
                 await waitUntil(() => spy.of(B.clientId).length >= 2, 5000, 'retry timeout')
                 await B.close()
                 await h.waitGone(B)
@@ -471,7 +471,7 @@ describe('api-deliver-isolation', function() {
             let tp = t('busy-many-then-gone')
             let B = await h.connect()
             let C = await h.connect()
-            await B.exec('subTopic', { topic: tp })
+            assert.strictEqual(await B.exec('subTopic', { topic: tp }), 'success')
             let gone = false
             let spy = spyPushTo(h.wcs, (clientId) => {
                 return clientId === B.clientId && !gone ? Promise.reject('server busy') : undefined
@@ -480,7 +480,7 @@ describe('api-deliver-isolation', function() {
             let nErr = h.errors.length
             try {
                 for (let input of inputs) {
-                    await C.exec('pushQueue', { topic: tp, input })
+                    assert.strictEqual(await C.exec('pushQueue', { topic: tp, input }), 'success')
                 }
                 await waitUntil(() => spy.of(B.clientId).length >= 2, 5000, 'retry timeout')
                 //控制組: 只有首筆被送出(含重送), 其後3筆皆在待送列中, 尚未送出
@@ -511,8 +511,8 @@ describe('api-deliver-isolation', function() {
             let X = await h.connect()
             let B = await h.connect()
             let C = await h.connect()
-            await X.exec('subTopic', { topic: tp })
-            await B.exec('subTopic', { topic: tp })
+            assert.strictEqual(await X.exec('subTopic', { topic: tp }), 'success')
+            assert.strictEqual(await B.exec('subTopic', { topic: tp }), 'success')
             let spy = breakPush(h, [[X, new Error(`boom ${SECRET}`)]])
 
             let thrower = () => {
@@ -552,31 +552,31 @@ describe('api-deliver-isolation', function() {
             let tp = t('insert-fails')
             let B = await h.connect()
             let C = await h.connect()
-            await B.exec('subTopic', { topic: tp })
+            assert.strictEqual(await B.exec('subTopic', { topic: tp }), 'success')
             st.failNext.insert = new Error('db down')
             let nErr = h.errors.length
             let n0 = st.rows.length
 
             let r = await C.exec('pushQueue', { topic: tp, input: 'x' })
 
-            assert.deepStrictEqual(r, { err: 'Error: db down' }, '回{ err }(以resolve回傳, 非reject)')
+            assert.deepStrictEqual(r, { err: 'can not push queue' }, '回{ err }(以resolve回傳, 非reject)')
             assert.strictEqual(st.rows.length, n0)
             await h.flush(C, [B])
             assert.strictEqual(recv(B, tp).length, 0, '寫入失敗不得派送')
-            assert.strictEqual(h.errors.length, nErr)
+            assert.deepStrictEqual(h.errors.slice(nErr).map((e) => e.msg), ['can not push queue'], '只通報寫入失敗, 無派送失敗')
         })
 
         it('modifyQueue寫入失敗回{ err }且不派送', async function() {
             let tp = t('save-fails')
             let B = await h.connect()
             let C = await h.connect()
-            await B.exec('subTopic', { topic: tp })
+            assert.strictEqual(await B.exec('subTopic', { topic: tp }), 'success')
             st.rows.push({ topic: tp, id: 'save-fails-id', input: 'x', output: null, state: 'ready' })
             st.failNext.save = new Error('db down')
 
             let r = await C.exec('modifyQueue', { topic: tp, id: 'save-fails-id', input: 'x', output: 'y', state: 'finish' })
 
-            assert.deepStrictEqual(r, { err: 'Error: db down' })
+            assert.deepStrictEqual(r, { err: 'can not modify queue' })
             await h.flush(C, [B])
             assert.strictEqual(recv(B, tp).length, 0)
         })
@@ -585,9 +585,9 @@ describe('api-deliver-isolation', function() {
             let tp = t('after-fail')
             let B = await h.connect()
             let C = await h.connect()
-            await B.exec('subTopic', { topic: tp })
+            assert.strictEqual(await B.exec('subTopic', { topic: tp }), 'success')
             st.failNext.insert = new Error('db down')
-            await C.exec('pushQueue', { topic: tp, input: 'bad' })
+            assert.deepStrictEqual(await C.exec('pushQueue', { topic: tp, input: 'bad' }), { err: 'can not push queue' })
 
             assert.strictEqual(await C.exec('pushQueue', { topic: tp, input: 'good' }), 'success')
             await h.flush(C, [B])
@@ -599,7 +599,7 @@ describe('api-deliver-isolation', function() {
             let tp = t('no-id')
             let B = await h.connect()
             let C = await h.connect()
-            await B.exec('subTopic', { topic: tp })
+            assert.strictEqual(await B.exec('subTopic', { topic: tp }), 'success')
 
             assert.deepStrictEqual(await C.exec('modifyQueue', { topic: tp, input: 'x', state: 'finish' }), { err: 'invalid id: must be a non-empty string' })
             await h.flush(C, [B])
@@ -635,7 +635,7 @@ describe('api-deliver-isolation', function() {
         it('各func與寫入失敗、派送失敗各路徑皆以resolve落定恰一次', async function() {
             let tp = t('settle-once')
             let B = await h.connect()
-            await B.exec('subTopic', { topic: tp })
+            assert.strictEqual(await B.exec('subTopic', { topic: tp }), 'success')
             let spy = breakPush(h, [[B, new Error('boom')]]) //派送失敗路徑
             st.rows.push({ topic: tp, id: 'x', input: 'job', output: null, state: 'ready' }) //modifyQueue之寫入與派送路徑須有既有紀錄
             try {
@@ -643,8 +643,9 @@ describe('api-deliver-isolation', function() {
                 let cases = [
                     ['pushQueue', { topic: tp, input: 'job' }],
                     ['modifyQueue', { topic: tp, id: 'x', input: 'job', output: 'o', state: 'finish' }],
-                    ['modifyQueue', { topic: tp, id: 'nope' }],
-                    ['modifyQueue', { topic: 'other', id: 'x' }],
+                    ['modifyQueue', { topic: tp, id: 'nope', state: 'finish' }],
+                    ['modifyQueue', { topic: 'other', id: 'x', state: 'finish' }],
+                    ['modifyQueue', { topic: tp, id: 'x' }],
                     ['modifyQueue', { topic: tp, input: 'x' }],
                     ['subTopic', { topic: tp }],
                     ['unsubTopic', { topic: tp }],
@@ -668,7 +669,7 @@ describe('api-deliver-isolation', function() {
                 st.rows.push({ topic: tp, id: 'x', input: 'job', output: null, state: 'ready' })
                 for (let [name, func] of [['insert', 'pushQueue'], ['save', 'modifyQueue'], ['select', 'modifyQueue'], ['delAll', 'delQueueByTopic'], ['select', 'getQueueByTopic']]) {
                     st.failNext[name] = new Error('db down')
-                    assert.deepStrictEqual(await countSettle(func, { topic: tp, id: 'x' }), one, `${func}(db ${name} fail)`)
+                    assert.deepStrictEqual(await countSettle(func, { topic: tp, id: 'x', state: 'finish' }), one, `${func}(db ${name} fail)`)
                     assert.ok(!(name in st.failNext), `${func}: 注入之${name}失敗須已被使用`)
                 }
             }

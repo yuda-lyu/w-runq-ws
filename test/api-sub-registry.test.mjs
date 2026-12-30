@@ -56,11 +56,11 @@ describe('api-sub-registry', function() {
             let A = await h.connect()
             let B = await h.connect()
             let C = await h.connect()
-            await A.exec('subTopic', { topic: tp })
-            await B.exec('subTopic', { topic: tp })
+            assert.strictEqual(await A.exec('subTopic', { topic: tp }), 'success')
+            assert.strictEqual(await B.exec('subTopic', { topic: tp }), 'success')
             await B.exec('unsubTopic', { topic: tp })
 
-            await C.exec('pushQueue', { topic: tp, input: 'x2' })
+            assert.strictEqual(await C.exec('pushQueue', { topic: tp, input: 'x2' }), 'success')
             await h.flush(C, [A, B])
 
             assert.strictEqual(recv(A, tp).length, 1)
@@ -73,13 +73,13 @@ describe('api-sub-registry', function() {
             let B = await h.connect()
             let D = await h.connect()
             let C = await h.connect()
-            await A.exec('subTopic', { topic: tp })
-            await B.exec('subTopic', { topic: tp })
-            await D.exec('subTopic', { topic: tp })
+            assert.strictEqual(await A.exec('subTopic', { topic: tp }), 'success')
+            assert.strictEqual(await B.exec('subTopic', { topic: tp }), 'success')
+            assert.strictEqual(await D.exec('subTopic', { topic: tp }), 'success')
             assert.strictEqual(await A.exec('unsubTopic', { topic: tp }), 'success')
             assert.strictEqual(await A.exec('unsubTopic', { topic: tp }), 'success')
 
-            await C.exec('pushQueue', { topic: tp, input: 'x3' })
+            assert.strictEqual(await C.exec('pushQueue', { topic: tp, input: 'x3' }), 'success')
             await h.flush(C, [A, B, D])
 
             assert.strictEqual(recv(A, tp).length, 0)
@@ -91,11 +91,11 @@ describe('api-sub-registry', function() {
             let tp = t('resub')
             let A = await h.connect()
             let C = await h.connect()
-            await A.exec('subTopic', { topic: tp })
+            assert.strictEqual(await A.exec('subTopic', { topic: tp }), 'success')
             await A.exec('unsubTopic', { topic: tp })
-            await A.exec('subTopic', { topic: tp })
+            assert.strictEqual(await A.exec('subTopic', { topic: tp }), 'success')
 
-            await C.exec('pushQueue', { topic: tp, input: 'x4' })
+            assert.strictEqual(await C.exec('pushQueue', { topic: tp, input: 'x4' }), 'success')
             await h.flush(C, [A])
 
             assert.strictEqual(recv(A, tp).length, 1)
@@ -106,12 +106,12 @@ describe('api-sub-registry', function() {
             let tp2 = t('multi-b')
             let A = await h.connect()
             let C = await h.connect()
-            await A.exec('subTopic', { topic: tp1 })
-            await A.exec('subTopic', { topic: tp2 })
+            assert.strictEqual(await A.exec('subTopic', { topic: tp1 }), 'success')
+            assert.strictEqual(await A.exec('subTopic', { topic: tp2 }), 'success')
             await A.exec('unsubTopic', { topic: tp1 })
 
-            await C.exec('pushQueue', { topic: tp1, input: 'a' })
-            await C.exec('pushQueue', { topic: tp2, input: 'b' })
+            assert.strictEqual(await C.exec('pushQueue', { topic: tp1, input: 'a' }), 'success')
+            assert.strictEqual(await C.exec('pushQueue', { topic: tp2, input: 'b' }), 'success')
             await h.flush(C, [A])
 
             assert.strictEqual(recv(A, tp1).length, 0)
@@ -124,9 +124,9 @@ describe('api-sub-registry', function() {
             let tp2 = t('other-b')
             let A = await h.connect()
             let C = await h.connect()
-            await A.exec('subTopic', { topic: tp1 })
+            assert.strictEqual(await A.exec('subTopic', { topic: tp1 }), 'success')
 
-            await C.exec('pushQueue', { topic: tp2, input: 'b' })
+            assert.strictEqual(await C.exec('pushQueue', { topic: tp2, input: 'b' }), 'success')
             await h.flush(C, [A])
 
             assert.strictEqual(recv(A, tp1).length, 0)
@@ -146,12 +146,12 @@ describe('api-sub-registry', function() {
             assert.strictEqual(await A.exec('subTopic', { topic: tp }), 'success')
             assert.strictEqual(await A.exec('subTopic', { topic: tp }), 'success')
 
-            await C.exec('pushQueue', { topic: tp, input: 'x5' })
+            assert.strictEqual(await C.exec('pushQueue', { topic: tp, input: 'x5' }), 'success')
             await h.flush(C, [A])
             assert.strictEqual(recv(A, tp).length, 1, '重複訂閱不得重複派送')
 
             await A.exec('unsubTopic', { topic: tp })
-            await C.exec('pushQueue', { topic: tp, input: 'x6' })
+            assert.strictEqual(await C.exec('pushQueue', { topic: tp, input: 'x6' }), 'success')
             await h.flush(C, [A])
             assert.strictEqual(recv(A, tp).length, 1, '一次退訂即完全退訂,不再收到')
         })
@@ -161,12 +161,12 @@ describe('api-sub-registry', function() {
             let A = await h.connect()
             let B = await h.connect()
             let C = await h.connect()
-            await A.exec('subTopic', { topic: tp })
+            assert.strictEqual(await A.exec('subTopic', { topic: tp }), 'success')
 
             assert.strictEqual(await B.exec('unsubTopic', { topic: tp }), 'success', 'B從未訂閱')
             assert.strictEqual(await B.exec('unsubTopic', { topic: t('never-existed') }), 'success', '無人訂閱過之主題')
 
-            await C.exec('pushQueue', { topic: tp, input: 'x7' })
+            assert.strictEqual(await C.exec('pushQueue', { topic: tp, input: 'x7' }), 'success')
             await h.flush(C, [A, B])
 
             assert.strictEqual(recv(A, tp).length, 1)
@@ -186,15 +186,15 @@ describe('api-sub-registry', function() {
             let A = await h.connect() //將被關閉
             let B = await h.connect() //對照: 仍在線
             let C = await h.connect()
-            await A.exec('subTopic', { topic: tp })
-            await B.exec('subTopic', { topic: tp })
+            assert.strictEqual(await A.exec('subTopic', { topic: tp }), 'success')
+            assert.strictEqual(await B.exec('subTopic', { topic: tp }), 'success')
 
             await A.close()
             await h.waitGone(A)
             let spy = spyPushTo(h.wcs)
             let nErr = h.errors.length
             try {
-                await C.exec('pushQueue', { topic: tp, input: 'x8' })
+                assert.strictEqual(await C.exec('pushQueue', { topic: tp, input: 'x8' }), 'success')
                 assert.strictEqual(spy.of(A.clientId).length, 0, '已關閉連線之登記必須已移除,不得再被派送')
                 assert.strictEqual(spy.of(B.clientId).length, 1, '對照: 在線連線被派送一次(證明計數有鑑別力)')
             }
@@ -211,17 +211,17 @@ describe('api-sub-registry', function() {
             let tp = t('reconnect')
             let A = await h.connect()
             let C = await h.connect()
-            await A.exec('subTopic', { topic: tp })
+            assert.strictEqual(await A.exec('subTopic', { topic: tp }), 'success')
             await A.close()
             await h.waitGone(A)
 
             let A2 = await h.connect() //同一使用者之重連: 新連線,須自行重新訂閱
-            await C.exec('pushQueue', { topic: tp, input: 'x9' })
+            assert.strictEqual(await C.exec('pushQueue', { topic: tp, input: 'x9' }), 'success')
             await h.flush(C, [A2])
             assert.strictEqual(recv(A2, tp).length, 0, '新連線未訂閱前不得收到')
 
-            await A2.exec('subTopic', { topic: tp })
-            await C.exec('pushQueue', { topic: tp, input: 'x10' })
+            assert.strictEqual(await A2.exec('subTopic', { topic: tp }), 'success')
+            assert.strictEqual(await C.exec('pushQueue', { topic: tp, input: 'x10' }), 'success')
             await h.flush(C, [A2])
             assert.strictEqual(recv(A2, tp).length, 1)
             assert.strictEqual(recv(A2, tp)[0].input, 'x10')
@@ -233,16 +233,16 @@ describe('api-sub-registry', function() {
             let A = await h.connect()
             let B = await h.connect()
             let C = await h.connect()
-            await A.exec('subTopic', { topic: tp1 })
-            await A.exec('subTopic', { topic: tp2 })
-            await B.exec('subTopic', { topic: tp1 })
+            assert.strictEqual(await A.exec('subTopic', { topic: tp1 }), 'success')
+            assert.strictEqual(await A.exec('subTopic', { topic: tp2 }), 'success')
+            assert.strictEqual(await B.exec('subTopic', { topic: tp1 }), 'success')
             await A.close()
             await h.waitGone(A)
 
             let spy = spyPushTo(h.wcs)
             try {
-                await C.exec('pushQueue', { topic: tp1, input: 'a' })
-                await C.exec('pushQueue', { topic: tp2, input: 'b' })
+                assert.strictEqual(await C.exec('pushQueue', { topic: tp1, input: 'a' }), 'success')
+                assert.strictEqual(await C.exec('pushQueue', { topic: tp2, input: 'b' }), 'success')
                 assert.strictEqual(spy.of(A.clientId).length, 0, 'A對兩個主題之登記皆須移除')
             }
             finally {
@@ -258,7 +258,7 @@ describe('api-sub-registry', function() {
             let gone = []
             for (let i = 0; i < 5; i++) {
                 let c = await h.connect()
-                await c.exec('subTopic', { topic: tp })
+                assert.strictEqual(await c.exec('subTopic', { topic: tp }), 'success')
                 await c.close()
                 await h.waitGone(c)
                 gone.push(c)
@@ -266,7 +266,7 @@ describe('api-sub-registry', function() {
 
             let spy = spyPushTo(h.wcs)
             try {
-                await C.exec('pushQueue', { topic: tp, input: 'x11' })
+                assert.strictEqual(await C.exec('pushQueue', { topic: tp, input: 'x11' }), 'success')
                 assert.deepStrictEqual(spy.calls, [])
             }
             finally {
@@ -284,7 +284,7 @@ describe('api-sub-registry', function() {
             let tp = t('payload')
             let A = await h.connect()
             let C = await h.connect()
-            await A.exec('subTopic', { topic: tp })
+            assert.strictEqual(await A.exec('subTopic', { topic: tp }), 'success')
 
             let input = { a: 1, b: [1, 2, { c: '中文' }], d: null }
             assert.strictEqual(await C.exec('pushQueue', { topic: tp, input }), 'success')
@@ -304,8 +304,8 @@ describe('api-sub-registry', function() {
             let tp = t('modify')
             let A = await h.connect()
             let C = await h.connect()
-            await A.exec('subTopic', { topic: tp })
-            await C.exec('pushQueue', { topic: tp, input: 'job' })
+            assert.strictEqual(await A.exec('subTopic', { topic: tp }), 'success')
+            assert.strictEqual(await C.exec('pushQueue', { topic: tp, input: 'job' }), 'success')
             await h.flush(C, [A])
             let id = recv(A, tp)[0].id
 
@@ -326,7 +326,7 @@ describe('api-sub-registry', function() {
         it('推佇列之連線自己訂閱該主題時亦收到派送,且派送先於其pushQueue之回覆', async function() {
             let tp = t('self')
             let A = await h.connect()
-            await A.exec('subTopic', { topic: tp })
+            assert.strictEqual(await A.exec('subTopic', { topic: tp }), 'success')
 
             let r = await A.exec('pushQueue', { topic: tp, input: 'mine' })
 
@@ -403,14 +403,14 @@ describe('api-sub-registry(connChange合成事件)', function() {
         assert.strictEqual(await subFake(tp, 'fake-F'), 'success')
         assert.strictEqual(await subFake(tp, 'fake-G'), 'success')
 
-        await C.exec('pushQueue', { topic: tp, input: 'both' })
+        assert.strictEqual(await C.exec('pushQueue', { topic: tp, input: 'both' }), 'success')
         assert.strictEqual(spy.of('fake-F').length, 1, 'F已登記')
         assert.strictEqual(spy.of('fake-G').length, 1, 'G已登記')
 
         //只剩G在線: F被移除、G保留(兩者分開計, 錯留F而誤刪G亦須紅燈)
         h.wcs.emit('connChange', ['fake-G'])
         spy.calls.length = 0
-        await C.exec('pushQueue', { topic: tp, input: 'only-G' })
+        assert.strictEqual(await C.exec('pushQueue', { topic: tp, input: 'only-G' }), 'success')
         assert.strictEqual(spy.of('fake-F').length, 0, 'F已不在在線清單內,其登記須移除')
         assert.strictEqual(spy.of('fake-G').length, 1, 'G仍在在線清單內,其登記須保留')
         assert.strictEqual(spy.of('fake-G')[0].data.input, 'only-G')
@@ -418,7 +418,7 @@ describe('api-sub-registry(connChange合成事件)', function() {
         //全部離線
         h.wcs.emit('connChange', [])
         spy.calls.length = 0
-        await C.exec('pushQueue', { topic: tp, input: 'none' })
+        assert.strictEqual(await C.exec('pushQueue', { topic: tp, input: 'none' }), 'success')
         assert.deepStrictEqual(spy.calls, [])
     })
 
@@ -431,7 +431,7 @@ describe('api-sub-registry(connChange合成事件)', function() {
             h.wcs.emit('connChange', v)
         }
 
-        await C.exec('pushQueue', { topic: tp, input: 'x12' })
+        assert.strictEqual(await C.exec('pushQueue', { topic: tp, input: 'x12' }), 'success')
         assert.strictEqual(spy.of('fake-G').length, 1)
     })
 
@@ -442,7 +442,7 @@ describe('api-sub-registry(connChange合成事件)', function() {
 
         h.wcs.emit('connChange', [null, undefined, {}, 1, 'fake-G'])
 
-        await C.exec('pushQueue', { topic: tp, input: 'x13' })
+        assert.strictEqual(await C.exec('pushQueue', { topic: tp, input: 'x13' }), 'success')
         assert.strictEqual(spy.of('fake-G').length, 1)
     })
 
@@ -453,7 +453,7 @@ describe('api-sub-registry(connChange合成事件)', function() {
         h.wcs.emit('connChange', [])
 
         assert.strictEqual(await subFake(tp, 'fake-G'), 'success')
-        await C.exec('pushQueue', { topic: tp, input: 'again' })
+        assert.strictEqual(await C.exec('pushQueue', { topic: tp, input: 'again' }), 'success')
         assert.strictEqual(spy.of('fake-F').length, 0)
         assert.strictEqual(spy.of('fake-G').length, 1)
     })
