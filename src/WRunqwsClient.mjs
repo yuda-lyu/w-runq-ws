@@ -1,7 +1,7 @@
-import cloneDeep from 'lodash-es/cloneDeep.js'
 import get from 'lodash-es/get.js'
 import queue from 'wsemi/src/queue.mjs'
 import evEmit from 'wsemi/src/evEmit.mjs'
+import cloneData from 'wsemi/src/cloneData.mjs'
 import isarr from 'wsemi/src/isarr.mjs'
 import isPlainObj from 'wsemi/src/isPlainObj.mjs'
 import chkOrmStr from 'wsemi/src/chkOrmStr.mjs'
@@ -318,7 +318,7 @@ function WRunqwsClient(opt = {}) {
         }
 
         //push data for queue, 取快照: 使用端於serverPush監聽者內改動資料不影響queueChange
-        wq.push(cloneDeep(data))
+        wq.push(cloneData(data))
 
     })
 
@@ -349,7 +349,7 @@ function WRunqwsClient(opt = {}) {
             //input
             let input
             try {
-                input = cloneDeep(_input)
+                input = cloneData(_input)
             }
             catch (err) {
                 reject(ERR_INPUT)
@@ -378,7 +378,7 @@ function WRunqwsClient(opt = {}) {
     async function sendFind(func, find) {
 
         //check, 非一般物件者不送出; 其中類別實例、Object.create(物件)、帶toJSON之函數等送達後成為一般物件而繼承之屬性消失, 伺服端無從分辨;
-        //形狀須看原物件, cloneDeep會把取不到constructor之原型重置為一般物件
+        //形狀須看原物件, cloneData(同lodash之cloneDeep)會把取不到constructor之原型重置為一般物件
         if (!isPlainObj(find)) {
             return { err: ERR_FIND_OBJ }
         }

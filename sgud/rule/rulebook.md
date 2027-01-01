@@ -66,14 +66,14 @@
 
 ### R7 用戶端只把`deliver`模式之推送入列,權杖只經`getToken`
 
-- 程式碼須長成:用戶端監聽`serverPush(data, ctx)`,僅`ctx.mode`為`'deliver'`且資料帶`topic`者進內部佇列(伺服端使用者自行`pushAll`、`pushTo`之其他推送不得被當成任務);入列者為收到當下之深拷貝快照(使用端於`serverPush`內改動`data`不影響`queueChange`,不論`takeNumLimit`);不寫入`opt.token`(新版用戶端給了即建構時拋錯),驗證需求由呼叫端給`opt.getToken`.
+- 程式碼須長成:用戶端監聽`serverPush(data, ctx)`,僅`ctx.mode`為`'deliver'`且資料帶`topic`者進內部佇列(伺服端使用者自行`pushAll`、`pushTo`之其他推送不得被當成任務);入列者為收到當下之深拷貝快照(以 wsemi `cloneData` 複製,型別陣列等位元組值亦不共用記憶體;使用端於`serverPush`內改動`data`不影響`queueChange`,不論`takeNumLimit`);不寫入`opt.token`(新版用戶端給了即建構時拋錯),驗證需求由呼叫端給`opt.getToken`.
 - 盤點:`git grep -nE "serverPush|opt\.token|getToken" -- src/WRunqwsClient.mjs`(`opt.token`僅得出現於文件說明).
 - 判準:已套.
 - 測試:`test/api-client.test.mjs`(真實伺服端往返、其他模式之推送不入列、權杖驗證通過與拒絕);`test/api-client-queue.test.mjs`(快照).
 
 ### R8 用戶端佇列函數之送出上限:同時至多16筆,超出依呼叫順序等候
 
-- 程式碼須長成:十二個佇列函數一律經`send(func, input, chk)`(`getQueueByMatches`、`delQueueByMatches`經`sendFind`檢查形狀後呼叫`send`,見R9);`send`於呼叫當下深拷貝輸入(讀取即拋錯者以傳輸層之同一詞彙`invalid input: must be serializable`reject),以`chk`檢查快照,不合者`resolve`為`{ err }`而不送出(不占名額),合格者經`wsemi`之`queue`限同時送出`N_INFLIGHT`(16)筆,任務落定(含reject)後釋放名額;`wcc.execute`只在佇列處理器內呼叫一次.
+- 程式碼須長成:十二個佇列函數一律經`send(func, input, chk)`(`getQueueByMatches`、`delQueueByMatches`經`sendFind`檢查形狀後呼叫`send`,見R9);`send`於呼叫當下以 wsemi `cloneData` 深拷貝輸入(讀取即拋錯者以傳輸層之同一詞彙`invalid input: must be serializable`reject),以`chk`檢查快照,不合者`resolve`為`{ err }`而不送出(不占名額),合格者經`wsemi`之`queue`限同時送出`N_INFLIGHT`(16)筆,任務落定(含reject)後釋放名額;`wcc.execute`只在佇列處理器內呼叫一次.
 - 為何是16:傳輸層對每條連線之請求名額預設64,超過即以`'too many pending'`拒絕;名額於伺服端收到回覆確認後才釋放,同批到達之新請求可能早於釋放,故上限取值須使伺服端名額不小於其2倍(伺服端調低`maxInflightPerConn`時不得小於32).
 - 盤點:`git grep -nE "wcc\.execute\(" -- src/WRunqwsClient.mjs`預期1處;`git grep -nE "return send(Find)?\('" -- src/WRunqwsClient.mjs`預期12處(其中`sendFind`2處).
 - 判準:已套.

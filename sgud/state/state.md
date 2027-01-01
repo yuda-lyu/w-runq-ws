@@ -24,7 +24,7 @@
 | 依賴清單 | 已完成:`dependencies`只列`src`實際載入者(`ws`由`w-conver-ws`帶入,不另列) | R14 | `test/unit-deps.test.mjs` |
 | 真實資料庫端對端 | 已完成:`docker`之`MongoDB`容器 + 真實用戶端 | R5 | `test/api-mongo-flow.test.mjs` |
 
-最近一次驗證:2027-01-01,`npm test` 792 passing、0 failing、0 pending(19檔,含需`docker`之2檔),`eslint`(`src`、`test`)0問題.
+最近一次驗證:2027-01-02(輸入與佇列之副本改用 wsemi `cloneData`,型別陣列不再與呼叫端共用記憶體;wsemi 1.9.137),`npm test` 792 passing、0 failing、0 pending(19檔,含需`docker`之2檔),`eslint`(`src`、`test`)0問題.
 
 - 版本:`w-conver-ws` 1.0.132、`w-orm-mongodb` 1.2.95、`wsemi` 1.9.135;本套件`package.json`版本1.0.133未改.
 - 移除本套件之名額計數:改動行機械變異3個全殺;10萬筆積壓之量測見`sgud/exp/experience.md`.兩處`queue`傳`useSnapshot: false`後,積壓之交付結果逐項相同.

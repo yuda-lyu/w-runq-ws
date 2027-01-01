@@ -431,7 +431,7 @@ describe('api-client-queue', function() {
                 let got = []
                 let cbs = []
                 wo.on('queueChange', (topic, id, input, output, state, cb) => {
-                    got.push([topic, id, input.v, input.list, state])
+                    got.push([topic, id, input.v, input.list, Number(input.bin[0]), state])
                     cbs.push(cb)
                 })
                 wo.on('serverPush', (data) => {
@@ -440,13 +440,14 @@ describe('api-client-queue', function() {
                     data.state = 'x'
                     data.input.v = 'mutated'
                     data.input.list.push(9)
+                    data.input.bin[0] = 9n
                 })
                 for (let v of ['A', 'B']) {
-                    wo.emit('serverPush', { topic: 't', id: v, input: { v, list: [1] }, output: null, state: 'ready' }, { mode: 'deliver' })
+                    wo.emit('serverPush', { topic: 't', id: v, input: { v, list: [1], bin: new BigInt64Array([1n]) }, output: null, state: 'ready' }, { mode: 'deliver' })
                 }
                 cbs[0]()
 
-                assert.deepStrictEqual(got, [['t', 'A', 'A', [1], 'ready'], ['t', 'B', 'B', [1], 'ready']])
+                assert.deepStrictEqual(got, [['t', 'A', 'A', [1], 1, 'ready'], ['t', 'B', 'B', [1], 1, 'ready']])
             })
 
         }

@@ -327,15 +327,17 @@ describe('api-client', function() {
             let h2 = await startServer(WRunqwsServer, { mongoCl: 'client-snapshot' })
             let A = await mkClient(h2.port)
             try {
-                let o = { n: 0 }
+                let o = { n: 0, b: new BigInt64Array(1) }
                 let pms = []
                 for (let i = 0; i < 100; i++) {
                     o.n = i
+                    o.b[0] = BigInt(i)
                     pms.push(A.c.pushQueue('tp', o))
                 }
                 o.n = -1
+                o.b[0] = -1n //型別陣列亦為複本, 不與呼叫端共用記憶體
                 assert.deepStrictEqual(await Promise.all(pms), Array(100).fill('success'))
-                assert.deepStrictEqual(rowsOf('client-snapshot').map((v) => v.n), Array.from({ length: 100 }, (v, i) => i))
+                assert.deepStrictEqual(rowsOf('client-snapshot').map((v) => [v.n, Number(v.b[0])]), Array.from({ length: 100 }, (v, i) => [i, i]))
             }
             finally {
                 await A.c.close()
