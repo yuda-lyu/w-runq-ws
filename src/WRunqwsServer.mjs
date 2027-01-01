@@ -64,7 +64,7 @@ const KEYS_MONGO = ['mongoUrl', 'mongoDb', 'mongoCl']
 //交給WConverwsServer之鍵, 僅傳輸相關(位址、身分驗證、上限、診斷); 其餘鍵(mongoUrl等)不轉傳.
 //strSplitLength、maxPending、maxPayload為新版已移除之鍵, 照轉使給值者於建構時拋錯, 不靜默忽略
 const KEYS_TRANSPORT = [
-    'port', 'host', 'heartbeatMs', 'verifyConn',
+    'port', 'host', 'heartbeatMs', 'verifyConn', 'maxConns',
     'chunkBytes', 'maxMessageBytes', 'maxPendingPerConn', 'maxPendingBytesPerConn', 'maxPendingBytesTotal', 'maxInflightPerConn', 'window', 'ackTimeoutMs', 'partialTtlMs',
     'onTrace', 'funLog', 'logDetail', 'debug',
     'strSplitLength', 'maxPending', 'maxPayload',

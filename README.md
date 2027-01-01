@@ -701,6 +701,7 @@ await wos.stop()
 - 伺服端預設只綁定 `127.0.0.1`(只接受本機連線);需其他主機連入者明給 `opt.host`(如 `'0.0.0.0'`).
 - 未給 `opt.verifyConn` 時全部放行.給了則於連線握手與每則請求以 `({ apiType, authorization, query, headers, address })` 呼叫,回傳(或 resolve)嚴格等於 `true` 才放行.
 - 用戶端以 `opt.getToken` 給權杖(送出 `authorization: 'Bearer <token>'`,前綴可由 `opt.tokenType` 改);握手被拒(`'permission denied'`)後用戶端永久關閉,換權杖後須另建用戶端.
+- 伺服端同時連線數上限為 `opt.maxConns`(1～1000000,預設 10000):達上限時新連線被拒,已連上者不受影響,用戶端會自動重試,有名額後連上.
 - 傳輸層之其他選項(`heartbeatMs`、`chunkBytes`、`maxMessageBytes`、`maxInflightPerConn` 等)照 [`w-conver-ws`](https://github.com/yuda-lyu/w-conver-ws) 之說明,伺服端與用戶端建構時直接給.
 
 ## 呼叫之失敗與上限
@@ -715,6 +716,13 @@ await wos.stop()
 - 到達次序:單筆超過約 2 MiB 之資料分片傳送時,其後之小筆可能先到(上行與派送皆然);經暫拒而重送之大筆亦可能晚於其後已送出者.次序有意義者請依前一筆之回覆或內容自行判定.
 
 ## Breaking changes
+
+### 晚於1.0.135之版本:用戶端連不上時發`error`事件,伺服端有同時連線數上限
+
+| 原行為 | 現行 | 使用端之改法 |
+|---|---|---|
+| 用戶端連不上伺服端而仍在重試時,不發 `error` 事件 | 每一段連不上之期間發一次 `error('can not connect')`;用戶端仍會自行重試並恢復 | 收到 `error` 即當成已關閉(如另建用戶端、結束行程)者,排除此詞彙 |
+| 伺服端不限同時連線數 | 上限 `opt.maxConns` 預設 10000;達上限時新連線被拒並發一次 `error('server busy')` | 須同時逾 10000 條連線者給 `maxConns`;`error` 監聽者若對任何值皆結束服務,排除 `'server busy'` |
 
 ### 晚於1.0.132之版本:傳入值與建構選項之檢查收緊,資料庫失敗回固定詞彙
 線上格式不變.建議伺服端與用戶端一併升級:只升其一者,未升之一端維持原行為.資料含 `Buffer`、`DataView` 或 `Uint8Array` 以外之型別陣列者,兩端之 `w-conver-ws` 須同時升級(見該套件之〈Breaking changes〉[晚於1.0.131之版本]).

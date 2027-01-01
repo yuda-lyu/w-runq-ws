@@ -59,7 +59,7 @@
 
 ### R6 傳輸設定之轉傳:只轉傳傳輸相關鍵,本套件不另設傳輸預設
 
-- 程式碼須長成:兩端各以`rd.pick(KEYS_TRANSPORT)`取傳輸之鍵(值原樣)交給`WConverwsServer`、`WConverwsClient`,本套件自身之鍵(`mongoUrl`、`mongoDb`、`mongoCl`、`takeNumLimit`)與其他鍵不轉傳;伺服端先以`WConverwsServer.parseOpt`檢測該份設定,再建資料庫物件(無效而拋錯時不留下未關閉者);伺服端之`KEYS_TRANSPORT`含`port`、`host`、`heartbeatMs`、`verifyConn`與各上限鍵,並含已移除之`strSplitLength`、`maxPending`、`maxPayload`(使其照`w-conver-ws`之規則拋錯而非靜默忽略);用戶端者含連線目標、身分、重連、上限、診斷各鍵與已移除之`token`等四鍵;`port`、`host`、`url`之預設與無效值處置依`w-conver-ws`(`0`為系統配發,`host`預設`127.0.0.1`,給了而無效者拋錯),本套件不改寫呼叫端之`opt`.
+- 程式碼須長成:兩端各以`rd.pick(KEYS_TRANSPORT)`取傳輸之鍵(值原樣)交給`WConverwsServer`、`WConverwsClient`,本套件自身之鍵(`mongoUrl`、`mongoDb`、`mongoCl`、`takeNumLimit`)與其他鍵不轉傳;伺服端先以`WConverwsServer.parseOpt`檢測該份設定,再建資料庫物件(無效而拋錯時不留下未關閉者);伺服端之`KEYS_TRANSPORT`含`port`、`host`、`heartbeatMs`、`verifyConn`、`maxConns`與各上限鍵,並含已移除之`strSplitLength`、`maxPending`、`maxPayload`(使其照`w-conver-ws`之規則拋錯而非靜默忽略);用戶端者含連線目標、身分、重連、上限、診斷各鍵與已移除之`token`等四鍵;`port`、`host`、`url`之預設與無效值處置依`w-conver-ws`(`0`為系統配發,`host`預設`127.0.0.1`,給了而無效者拋錯),本套件不改寫呼叫端之`opt`.
 - 站點全集:兩端之`KEYS_TRANSPORT`與建構處;盤點:`git grep -nE "KEYS_TRANSPORT|new WConverws|parseOpt" -- src`:預期9行(伺服端宣告1、`known`1、`pick`1、`parseOpt`1、建構1;用戶端註解1、宣告1、`known`1、建構1).
 - 判準:已套.`w-conver-ws`新增傳輸鍵時須同步本清單,否則使用端給了也不生效;由測試以代理物件列出`parseOpt`所讀之全部鍵核對,漏列即轉紅.
 - 測試:`test/api-transport.test.mjs`(轉傳鍵全集、資料庫鍵不轉傳、`port`與`host`之處置、`verifyConn`放行與拒絕、已移除鍵拋錯);`test/api-opt.test.mjs`(兩端轉傳鍵與傳輸層所讀者一致、選項無效時未建立資料庫物件).
@@ -93,7 +93,7 @@
   - `FIND_KEYS`為`pushQueue`寫入之全部欄位:`topic`、`id`、`input`、`output`、`transData`、`timeStart`、`timeExp`、`timeTakeStart`、`timeTakeExp`、`state`;佇列新增欄位時須同步本清單.
   - `getQueueByMatches`之空物件亦拒收:`README`未承諾「空條件列全部」,從嚴(與刪除同一詞彙).
   - 用戶端只檢查伺服端看不到之改寫(2026-12-17):傳輸層以JSON序列化,`find`之某些內容到伺服端時已變成另一個條件.`getQueueByMatches`、`delQueueByMatches`經`sendFind`:先以原物件查形狀,再深拷貝一次取快照、以`chkFindWire`檢查快照,送出同一份;不合者`resolve`回`{ err }`(與伺服端拒收同通道同形狀),不送出.判準:
-    - `find`非一般物件(原始值、`null`、未給、陣列、類別實例、`Object.create(物件)`、帶`toJSON`之函數等;後數者原型上之屬性不送出)→`invalid find: must be a plain object`.形狀須看原物件:`lodash`之`cloneDeep`會把原型鏈取不到`constructor`者重置為一般物件.僅含自身屬性之類別實例雖可原樣送達,亦一併拒收(與伺服端「須為一般物件」同一要求);
+    - `find`非一般物件(原始值、`null`、未給、陣列、類別實例、`Object.create(物件)`、帶`toJSON`之函數等;後數者原型上之屬性不送出)→`invalid find: must be a plain object`.形狀須看原物件:wsemi `cloneData`會把原型鏈取不到`constructor`者重置為一般物件.僅含自身屬性之類別實例雖可原樣送達,亦一併拒收(與伺服端「須為一般物件」同一要求);
     - 有Symbol鍵(不送出)→`invalid find: keys must be queue fields`;
     - 以與傳輸層相同之JSON序列化實測整個`find`(值與`find`自身之`toJSON`一併涵蓋):某鍵消失(值為`undefined`、函數、Symbol),或值原非`null`而送達為`null`(`NaN`、`±Infinity`、Invalid Date)→`invalid find: values must be string, finite number, boolean or null`.不得以單鍵包裝物件`{ [k]: v }`序列化(鍵名為`toJSON`時包裝物件本身被改寫而漏判);
     - 送達之字串值含NUL或孤立代理碼元→同伺服端之詞彙;

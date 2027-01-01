@@ -6,7 +6,7 @@
 
 | 功能 | 做到哪裡 | 規則帳本 | 測試檔 |
 | --- | --- | --- | --- |
-| 傳輸層改接`w-conver-ws`新版(協定2) | 已完成:兩端只轉傳傳輸相關鍵、`ctx.clientId`、`pm.resolve`、`connChange`、`pushTo`;用戶端收`serverPush`、權杖改由`getToken`;兩端須同時升級 | R6、R7、R8 | `test/api-transport.test.mjs`、`test/api-client.test.mjs` |
+| 傳輸層改接`w-conver-ws`新版(協定2) | 已完成:兩端只轉傳傳輸相關鍵、`ctx.clientId`、`pm.resolve`、`connChange`、`pushTo`;用戶端收`serverPush`、權杖改由`getToken`;兩端須同時升級.晚於1.0.135者以`w-conver-ws` 1.0.133以上轉傳`maxConns`,並隨其發連不上之通知 | R6、R7、R8 | `test/api-transport.test.mjs`、`test/api-client.test.mjs` |
 | 伺服端主題訂閱登記(連線 × 主題,`Map`) | 已完成:`subTopic`冪等、`unsubTopic`只移除自己、連線關閉移除全部登記與待送項 | R1、R2 | `test/api-sub-registry.test.mjs`、`test/api-topic-namespace.test.mjs` |
 | 停止伺服器 | 已完成:`stop()`當下清空訂閱登記與各連線之待送列(待送者各通報一則),其後不再派送、重送與登記訂閱 | R2、R4 | `test/api-server-stop.test.mjs` |
 | 建構選項之檢測 | 已完成:兩端`opt`須為一般物件;`mongoUrl`、`mongoDb`、`mongoCl`、`port`、`host`、`url`給了而無效即拋錯,`takeNumLimit`無效取預設;傳輸之選項先檢測再建資料庫物件 | R6、R13 | `test/api-opt.test.mjs` |
@@ -24,7 +24,7 @@
 | 依賴清單 | 已完成:`dependencies`只列`src`實際載入者(`ws`由`w-conver-ws`帶入,不另列) | R14 | `test/unit-deps.test.mjs` |
 | 真實資料庫端對端 | 已完成:`docker`之`MongoDB`容器 + 真實用戶端 | R5 | `test/api-mongo-flow.test.mjs` |
 
-最近一次驗證:2027-01-02(輸入與佇列之副本改用 wsemi `cloneData`,型別陣列不再與呼叫端共用記憶體;wsemi 1.9.137),`npm test` 792 passing、0 failing、0 pending(19檔,含需`docker`之2檔),`eslint`(`src`、`test`)0問題.
+最近一次驗證:2027-01-02(輸入與佇列之副本改用 wsemi `cloneData`,型別陣列不再與呼叫端共用記憶體;伺服端轉傳`maxConns`;w-conver-ws 1.0.133、wsemi 1.9.137),`npm test` 792 passing、0 failing、0 pending(19檔,含需`docker`之2檔),`eslint`(`src`、`test`)0問題.
 
 - 版本:`w-conver-ws` 1.0.132、`w-orm-mongodb` 1.2.95、`wsemi` 1.9.135;本套件`package.json`版本1.0.133未改.
 - 移除本套件之名額計數:改動行機械變異3個全殺;10萬筆積壓之量測見`sgud/exp/experience.md`.兩處`queue`傳`useSnapshot: false`後,積壓之交付結果逐項相同.

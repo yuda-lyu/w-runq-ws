@@ -37,7 +37,7 @@ describe('api-transport', function() {
         })
 
         it('全部傳輸相關鍵皆轉傳(含上限類與診斷類)', function() {
-            let keys = ['port', 'host', 'heartbeatMs', 'verifyConn', 'chunkBytes', 'maxMessageBytes', 'maxPendingPerConn', 'maxPendingBytesPerConn', 'maxPendingBytesTotal', 'maxInflightPerConn', 'window', 'ackTimeoutMs', 'partialTtlMs', 'onTrace', 'funLog', 'logDetail', 'debug', 'strSplitLength', 'maxPending', 'maxPayload']
+            let keys = ['port', 'host', 'heartbeatMs', 'verifyConn', 'maxConns', 'chunkBytes', 'maxMessageBytes', 'maxPendingPerConn', 'maxPendingBytesPerConn', 'maxPendingBytesTotal', 'maxInflightPerConn', 'window', 'ackTimeoutMs', 'partialTtlMs', 'onTrace', 'funLog', 'logDetail', 'debug', 'strSplitLength', 'maxPending', 'maxPayload']
             let opt = { ...base }
             for (let k of keys) {
                 opt[k] = `v-${k}`
