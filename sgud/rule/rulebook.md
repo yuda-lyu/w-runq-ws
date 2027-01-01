@@ -160,12 +160,13 @@
   - 用戶端以`wsemi`之`evEmit`派發`queueChange`,不直接`wcc.emit`;監聽者同步拋錯或其Promise被拒絕時,釋放該筆之名額,並經用戶端`error`事件通報`{ msg: 'queueChange listener threw', err }`(`err`為所拋之原值:使用端自己之例外交回使用端自己之監聽者);無`error`監聽者時由`evEmit`輸出安全摘要(`opt.funLog`、`opt.logDetail`照給).
   - 每筆之`cb`只釋放一次名額(`bDone`),失敗通報與使用端呼叫共用同一旗標,重複呼叫不得使處理中之筆數超過`takeNumLimit`.
   - 無`queueChange`監聽者時逕釋放名額(該筆不保留),不得停滯.
-  - 釋放以`release`迴圈處理,不逐筆加深呼叫堆疊(積壓上千筆而以同步`cb`處理時,遞迴釋放會溢位而停滯).
+  - `cb`直接呼叫`wq.cb()`,本套件不自行計數.大量積壓以同步`cb`處理、中途移除監聽者或監聽者逐筆拋錯時不得逐筆加深呼叫堆疊,由`wsemi` `queue`之非遞迴派發保證(`wsemi` 1.9.134起;`package.json`之`^1.9.135`).
   - 監聽者只回傳完成之Promise而未呼叫`cb`者不釋放.
-- 站點全集:`wq.on('message')`一處;盤點:`git grep -nE "evEmit\(|wq\.|release\(" -- src/WRunqwsClient.mjs`:`evEmit`預期2處(`error`、`queueChange`),`wq.cb()`只在`release`內1處.
+  - 用戶端之兩個`queue`(取件列`wq`、送出閘`qx`)皆傳`{ useSnapshot: false }`:監聽者以`get()`取件,不用快照參數,每次派發免複製整個待取列.盤點:`git grep -n "queue(" -- src`,預期2處皆帶該選項.
+- 站點全集:`wq.on('message')`一處;盤點:`git grep -nE "evEmit\(|wq\.|release\(" -- src/WRunqwsClient.mjs`:`evEmit`預期2處(`error`、`queueChange`),`wq.cb()`只在每筆之`cb`內1處,`release(`0命中.
 - 已知限制:多個監聽者共用同一`cb`;先登記者同步拋錯時其後者不會收到該筆(同事件物件之原行為).
 - 判準:已套.
-- 測試:`test/api-client-queue.test.mjs`.
+- 測試:`test/api-client-queue.test.mjs`(含2萬筆積壓之同步`cb`、移除監聽者、逐筆拋錯)、`test/api-client.test.mjs`(本機服務派送積壓5000筆).
 
 ### R13 建構選項:`opt`須為一般物件;決定連線與寫入目標者給了而無效即拋錯
 

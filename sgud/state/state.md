@@ -20,17 +20,16 @@
 | 派送與失敗隔離 | 已完成:寫入成功後派送、單一連線失敗不影響他連線與回傳;容量類暫拒(`server busy`、`too many pending`)進該連線之待送列依序重送(加倍退避),其他失敗經`error`事件回報安全摘要 | R4 | `test/api-deliver-isolation.test.mjs`、`test/api-sub-registry.test.mjs` |
 | 登記表無殘留項 | 已完成:退訂至無人訂閱、連線關閉後該主題之鍵自表移除;無效主題不留登記 | R2、R3 | `test/api-sub-registry-table.test.mjs` |
 | 用戶端之佇列函數 | 已完成:十二個函數經同時至多16筆之閘送出(依呼叫順序等候,呼叫當下深拷貝輸入);傳輸失敗以reject回報;提供`close` | R8 | `test/api-client.test.mjs` |
-| 用戶端之取件(`queueChange`) | 已完成:監聽者同步拋錯或非同步拒絕即經`error`事件通報並釋放名額,`cb`每筆只生效一次,無監聽者不停滯,資料為收到當下之快照,大量積壓以同步`cb`處理不停滯 | R7、R12 | `test/api-client-queue.test.mjs` |
+| 用戶端之取件(`queueChange`) | 已完成:監聽者同步拋錯或非同步拒絕即經`error`事件通報並釋放名額,`cb`每筆只生效一次,無監聽者不停滯,資料為收到當下之快照,大量積壓(同步`cb`、移除監聽者、逐筆拋錯)不停滯(由`wsemi` `queue`之非遞迴派發保證) | R7、R12 | `test/api-client-queue.test.mjs`、`test/api-client.test.mjs` |
 | 依賴清單 | 已完成:`dependencies`只列`src`實際載入者(`ws`由`w-conver-ws`帶入,不另列) | R14 | `test/unit-deps.test.mjs` |
 | 真實資料庫端對端 | 已完成:`docker`之`MongoDB`容器 + 真實用戶端 | R5 | `test/api-mongo-flow.test.mjs` |
 
-最近一次驗證:2026-12-31(rq1819與其驗收),`npm test` 789 passing、0 failing、0 pending(19檔,含需`docker`之2檔),`eslint`(`src`、`test`)0問題.
+最近一次驗證:2027-01-01,`npm test` 792 passing、0 failing、0 pending(19檔,含需`docker`之2檔),`eslint`(`src`、`test`)0問題.
 
-- 版本:`w-conver-ws` 1.0.132、`w-orm-mongodb` 1.2.94、`wsemi` 1.9.132;本套件`package.json`版本1.0.132未改,本輪之行為晚於該版.
-- 改動行機械變異(測試不含需`docker`之2檔):抽樣200個(候選414),被殺196;存活4個,其中1個補案後轉被殺,3個等價.
-- 有效輸入之新舊對拍390項,0項不同;另以真實用戶端與伺服端(記憶體資料庫)跑隨機操作1600次(4組種子),回傳、派送與最終資料0項不同.
+- 版本:`w-conver-ws` 1.0.132、`w-orm-mongodb` 1.2.95、`wsemi` 1.9.135;本套件`package.json`版本1.0.133未改.
+- 移除本套件之名額計數:改動行機械變異3個全殺;10萬筆積壓之量測見`sgud/exp/experience.md`.兩處`queue`傳`useSnapshot: false`後,積壓之交付結果逐項相同.
 
-前一次:2026-12-26,`npm test` 516 passing、0 failing;程式未改,只升依賴:`ws` 8.23.4(該套件之安全修正)、`w-conver-ws` 1.0.127、`w-orm-mongodb` 1.2.88、`wsemi` 1.9.127.
+前一次:2026-12-31,`npm test` 789 passing;有效輸入之新舊對拍390項與隨機操作1600次皆0項不同,改動行機械變異抽樣200個(存活4個:1個補案後被殺,3個等價).
 
 `test/api-mongo-flow.test.mjs`、`test/api-mongo-input.test.mjs`需`docker`.
 
@@ -41,7 +40,7 @@
 - 寫入內容之內層,與`option`各欄,送達後會消失之值(函數、Symbol)成為缺鍵或`null`而不報錯;只檢查`pushQueue`之`input`與`modifyQueue`之`output`本身(R9).
 - `pushQueue`固定寫入`ready`,不設初始`state`之選項(主控2026-12-31裁定:無使用端需求).
 - `mongoUrl`帶`w=0`者,未插入與讀取後被刪除無從得知,照回`'success'`並派送(R11).
-- 用戶端之`find`僅含自身屬性之類別實例雖可原樣送達,亦拒收(R9;是否改為放行待裁示).
+- 用戶端之`find`僅含自身屬性之類別實例雖可原樣送達,亦拒收(R9;主控 2027-01-01 定維持拒收:條件物件只收一般物件,與跨套件之輸入檢測規定一致).
 - 權限模型(哪個連線可操作哪個主題或哪筆資料)不在本套件:通過`verifyConn`者可呼叫全部佇列函數、操作任意主題.
 - 每條連線可訂閱之主題數無上限(登記表隨之成長,至連線關閉釋放).
 - 傳輸層分塊:單筆佇列資料達2MiB以上時,其後緊接之小筆可能先送達(派送與用戶端呼叫兩向皆然);1MiB以內保持次序;經暫拒後重送之大筆亦可能晚到.需嚴格次序者勿放大筆資料,或待傳輸層提供依序推送(待裁示).

@@ -26,7 +26,7 @@ An operator for websocket in nodejs and browser.
 
 | 名稱 | 參數 | 說明 |
 | --- | --- | --- |
-| WRunqwsClient | [opt], [opt.url], [opt.getToken], [opt.takeNumLimit] | 建立WebSocket使用者(Node.js與Browser)端物件 |
+| WRunqwsClient | [opt], [opt.url], [opt.getToken], [opt.takeNumLimit], [opt.debug] | 建立WebSocket使用者(Node.js與Browser)端物件 |
 | WRunqwsServer | [opt], [opt.mongoUrl], [opt.mongoDb], [opt.mongoCl], [opt.port], [opt.host], [opt.verifyConn] | 建立任務佇列伺服器(以w-conver-ws之WebSocket傳輸, 以MongoDB保存) |
 
 <!-- wpt:api:end -->

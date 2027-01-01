@@ -137,6 +137,7 @@ const N_INFLIGHT = 16
  * @param {String} [opt.url='ws://localhost:8080'] 輸入WebSocket伺服器ws網址，須為ws:或wss:之絕對網址且不含片段(#)，預設為'ws://localhost:8080'
  * @param {Function} [opt.getToken] 輸入取得token之函數(sync或async)，伺服器以verifyConn驗證身分時使用；未給則不帶token(opt.token已移除，給值者建構時拋錯)
  * @param {Integer} [opt.takeNumLimit=0] 輸入同時處理中之佇列數上限(0為不限)，queueChange之第6個參數cb呼叫後才交下一筆，須為不小於0之整數，無效者取預設0
+ * @param {Boolean} [opt.debug=false] 輸入是否警告無效或未宣告之設定鍵布林值，須恰為true才生效，警告交opt.funLog(未給者用console.warn)且不含傳入值，本鍵亦傳給傳輸層，預設false
  * @returns {Object} 回傳通訊物件，可監聽事件connOpen、connClose、connReconnect、error、serverPush、queueChange，可執行函數pushQueue、modifyQueue、subTopic、unsubTopic、getQueueByTopic、getQueueByID、getQueueByIDs、getQueueByMatches、delQueueByTopic、delQueueByID、delQueueByIDs、delQueueByMatches、execute、push、close
  * @example
  *
@@ -246,25 +247,8 @@ function WRunqwsClient(opt = {}) {
     let wcc = new WConverwsClient(rd.pick(KEYS_TRANSPORT))
 
 
-    //wq
-    let wq = queue(takeNumLimit)
-
-
-    //release, 釋放一個處理中之名額並交下一筆; 於釋放之過程中再釋放者只計數, 由最外層依序處理, 使大量積壓不逐筆加深呼叫堆疊
-    let nRelease = 0
-    let bRelease = false
-    function release() {
-        nRelease++
-        if (bRelease) {
-            return
-        }
-        bRelease = true
-        while (nRelease > 0) {
-            nRelease--
-            wq.cb()
-        }
-        bRelease = false
-    }
+    //wq, 以get()取件而不看message之快照參數: useSnapshot為false者每次派發免複製整個待取列, 大量積壓時不隨積壓數平方成長
+    let wq = queue(takeNumLimit, { useSnapshot: false })
 
 
     //reportListenerError, queueChange之監聽者失敗經error事件交使用端
@@ -274,7 +258,7 @@ function WRunqwsClient(opt = {}) {
 
 
     //wq message
-    wq.on('message', function(qs) {
+    wq.on('message', function() {
 
         //get
         let data = wq.get()
@@ -282,14 +266,14 @@ function WRunqwsClient(opt = {}) {
             return
         }
 
-        //cb, 每筆只釋放一次名額, 重複呼叫者不計
+        //cb, 每筆只釋放一次名額, 重複呼叫者不計; wsemi queue(1.9.134起)之派發不逐筆加深呼叫堆疊, 大量積壓以同步cb處理亦不溢位
         let bDone = false
         let cb = function() {
             if (bDone) {
                 return
             }
             bDone = true
-            release()
+            wq.cb()
         }
 
         //check, 無監聽者時無人呼叫cb, 逕釋放名額
@@ -340,7 +324,7 @@ function WRunqwsClient(opt = {}) {
 
 
     //qx, 佇列函數之送出列: 未達上限時於呼叫當下送出, 達上限者依呼叫順序等候前者回覆
-    let qx = queue(N_INFLIGHT)
+    let qx = queue(N_INFLIGHT, { useSnapshot: false })
     qx.on('message', function() {
 
         //get

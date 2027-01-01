@@ -113,6 +113,55 @@ describe('api-client', function() {
             }
         })
 
+        it('takeNumLimit為1而派送積壓5000筆, 其後同步cb: 依到達順序逐筆交付完, 無錯誤', async function() {
+            let h2 = await startServer(WRunqwsServer, { mongoCl: 'client-backlog' })
+            let n = 5000
+            let pushed = []
+            let got = []
+            let errors = []
+            let hold = null
+            let A = new WRunqwsClient({ url: `ws://127.0.0.1:${h2.port}`, reconnection: false, takeNumLimit: 1 })
+            let B = null
+            try {
+                A.on('error', (e) => {
+                    errors.push(e)
+                })
+                A.on('serverPush', (data) => {
+                    pushed.push(data.input)
+                })
+                A.on('queueChange', (topic, id, input, output, state, cb) => {
+                    got.push(input)
+                    if (hold === null) {
+                        hold = cb
+                        return
+                    }
+                    cb()
+                })
+                await new Promise((resolve) => {
+                    A.on('connOpen', resolve)
+                })
+                B = await mkClient(h2.port)
+                assert.strictEqual(await A.subTopic('tp-backlog'), 'success')
+                let rs = await Promise.all(Array.from({ length: n }, (v, i) => B.c.pushQueue('tp-backlog', i)))
+                assert.deepStrictEqual(rs, Array(n).fill('success'))
+                await waitUntil(() => pushed.length >= n, 30000, 'serverPush timeout')
+                assert.strictEqual(got.length, 1, '控制組: 首筆處理中, 其餘積壓於用戶端')
+
+                hold()
+
+                assert.deepStrictEqual(got, pushed)
+                assert.deepStrictEqual([...got].sort((a, b) => a - b), Array.from({ length: n }, (v, i) => i))
+                assert.deepStrictEqual(errors, [])
+            }
+            finally {
+                await A.close()
+                if (B !== null) {
+                    await B.c.close()
+                }
+                await h2.stop()
+            }
+        })
+
         it('廣播(pushAll)經serverPush收到但不入佇列(即使帶topic)', async function() {
             let A = await mkClient(h.port)
             try {

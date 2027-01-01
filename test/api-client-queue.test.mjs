@@ -325,6 +325,74 @@ describe('api-client-queue', function() {
             assert.strictEqual(got, n + 1)
         })
 
+        //assertOneSlot, 名額為1者: 推2筆只交1筆, cb後才交下一筆, 同一cb再呼叫不多放一筆
+        let assertOneSlot = (wo) => {
+            let got = []
+            let cbs = []
+            wo.on('queueChange', (topic, id, input, output, state, cb) => {
+                got.push(input)
+                cbs.push(cb)
+            })
+            push(wo, 'x')
+            push(wo, 'y')
+            push(wo, 'z')
+            assert.deepStrictEqual(got, ['x'])
+            cbs[0]()
+            cbs[0]()
+            assert.deepStrictEqual(got, ['x', 'y'])
+            cbs[1]()
+            assert.deepStrictEqual(got, ['x', 'y', 'z'])
+        }
+
+        it('積壓2萬筆後監聽者移除: 積壓者逐筆釋放名額而清空, 堆疊不溢位, 名額數不變', async function() {
+            let { wo, errs } = await mk({ takeNumLimit: 1 })
+            let n = 20000
+            let got = []
+            let hold = null
+            let f = (topic, id, input, output, state, cb) => {
+                got.push(input)
+                hold = cb
+            }
+            wo.on('queueChange', f)
+            for (let i = 0; i < n; i++) {
+                push(wo, i)
+            }
+            assert.deepStrictEqual(got, [0], '控制組: 首筆處理中, 其餘積壓')
+            wo.off('queueChange', f)
+            hold()
+
+            assert.deepStrictEqual([got, errs.length], [[0], 0])
+            assertOneSlot(wo)
+        })
+
+        it('積壓2萬筆後監聽者每筆同步拋錯: 全數依序交付並各通報一則, 堆疊不溢位, 名額數不變', async function() {
+            let { wo, errs } = await mk({ takeNumLimit: 1 })
+            let n = 20000
+            let got = []
+            let hold = null
+            let boom = new Error('boom')
+            let f = (topic, id, input, output, state, cb) => {
+                got.push(input)
+                if (hold === null) {
+                    hold = cb
+                    return
+                }
+                throw boom
+            }
+            wo.on('queueChange', f)
+            for (let i = 0; i < n; i++) {
+                push(wo, i)
+            }
+            assert.deepStrictEqual(got, [0], '控制組: 首筆處理中, 其餘積壓')
+            hold()
+
+            assert.deepStrictEqual(got, Array.from({ length: n }, (v, i) => i))
+            assert.strictEqual(errs.length, n - 1)
+            assert.ok(errs.every((e) => e.err === boom))
+            wo.off('queueChange', f)
+            assertOneSlot(wo)
+        })
+
         it('takeNumLimit為0(預設)不限: 不呼叫cb亦逐筆交付', async function() {
             let { wo } = await mk()
             let got = []

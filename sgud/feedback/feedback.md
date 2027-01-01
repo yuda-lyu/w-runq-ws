@@ -39,3 +39,6 @@
 | 2026-12-31 | 處置 | 承接 #29 | 以`wsemi` 1.9.132(當日最新版)重現:同步取件並同步`cb`時,積壓2000筆處理1557筆、20000筆處理1946筆.已列入`wsemi`之下一輪更新(`cb`改為迴圈式派發).該版發布後,本套件之`release`可移除. | 主控核對 |
 | 2026-12-31 | 處置 | 承接 #30 | 已修:結果表示未寫入者改經`failWrite`,原因由`error`事件通報,未附原因者為`not written`(R11).同輪另補:`pushQueue`之`input`本身送達後會消失者拒收(R9). | `test/api-write-result.test.mjs`;`test/api-client-input.test.mjs` |
 | 2026-12-31 | 處置 | 承接 #31、#32 | 查現行技能皆未載明,轉全域技能與設定庫增列. | 主控核對 |
+| 2027-01-01 | 處置 | 承接 #29 | 已移除本套件之`release`,`cb`直接呼叫`wq.cb()`(`wsemi` 1.9.134起派發非遞迴).10萬筆乘三模式(同步`cb`、無監聽者、監聽者拋錯)乘名額1與16,改前改後之交付數、順序、錯誤數、名額皆同,無溢位,耗時差在量測雜訊內. | `test/api-client-queue.test.mjs`、`test/api-client.test.mjs` |
+| 2027-01-01 | 自有套件 | `w-runq-ws`(`WRunqwsClient`) | #33 建構`queue`未給`useSnapshot`,每次派發`message`都複製整個待取列,而本套件之監聽者不用該參數;積壓10萬筆清空需6～15秒,兩版同樣傳`{ useSnapshot: false }`時約0.03～0.2秒.建議建構時傳`{ useSnapshot: false }`(行為不變,只省複製). | `src/WRunqwsClient.mjs`之`queue(takeNumLimit)`;本次量測 |
+| 2027-01-01 | 處置 | 承接 #33 | 已修:取件列與送出閘兩處`queue`皆傳`{ useSnapshot: false }`.10萬筆積壓乘模式(同步`cb`、無監聽者、監聽者拋錯、送出列)乘名額之交付數、順序、錯誤數、名額逐項相同,清空耗時(3次中位數)由6.2～9.2秒降至0.04～0.13秒. | `src/WRunqwsClient.mjs`;本次量測 |
